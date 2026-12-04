@@ -7,6 +7,7 @@ if (!(buffer as any).SlowBuffer) {
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import mongoose from 'mongoose';
 import authRoutes from './routes/auth';
 import chatRoutes from './routes/chat';
 import doctorRoutes from './routes/doctors';
@@ -15,7 +16,7 @@ import prescriptionRoutes from './routes/prescriptions';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/observability';
 import { noSqlInjectionSanitizer } from './middleware/sanitize';
-import { NotFoundError } from './errors/AppError';
+import { NotFoundError, ServiceUnavailableError } from './errors/AppError';
 import { config } from './config/env';
 
 export const app = express();
@@ -47,8 +48,30 @@ app.use(requestLogger);
 // Global NoSQL Query Injection Neutralizer
 app.use(noSqlInjectionSanitizer);
 
-// Health Check Endpoint
+const MONGO_STATE_MAP: Record<number, string> = {
+  0: 'disconnected',
+  1: 'connected',
+  2: 'connecting',
+  3: 'disconnecting',
+};
+
+/**
+ * Ensures MongoDB persistence is connected before handling DB-backed routes.
+ */
+export const requireDatabase = (req: Request, res: Response, next: NextFunction) => {
+  if (mongoose.connection.readyState !== 1) {
+    return next(
+      new ServiceUnavailableError(
+        'Database persistence is currently unavailable. Please try again later.'
+      )
+    );
+  }
+  next();
+};
+
+// Liveness Endpoint
 app.get('/api/health', (req: Request, res: Response) => {
+  const dbState = MONGO_STATE_MAP[mongoose.connection.readyState] || 'unknown';
   res.json({
     status: 'healthy',
     timestamp: new Date().toISOString(),
@@ -56,15 +79,27 @@ app.get('/api/health', (req: Request, res: Response) => {
     version: '2.0.0',
     environment: config.NODE_ENV,
     demoMode: config.DEMO_MODE,
+    database: dbState,
+  });
+});
+
+// Readiness Endpoint (reflects actual MongoDB availability)
+app.get('/api/health/ready', (req: Request, res: Response) => {
+  const isConnected = mongoose.connection.readyState === 1;
+  const dbState = MONGO_STATE_MAP[mongoose.connection.readyState] || 'unknown';
+  res.status(isConnected ? 200 : 503).json({
+    status: isConnected ? 'ready' : 'not_ready',
+    database: dbState,
+    timestamp: new Date().toISOString(),
   });
 });
 
 // Primary API Namespaces
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', requireDatabase, authRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/doctors', doctorRoutes);
-app.use('/api/appointments', appointmentRoutes);
-app.use('/api/prescriptions', prescriptionRoutes);
+app.use('/api/appointments', requireDatabase, appointmentRoutes);
+app.use('/api/prescriptions', requireDatabase, prescriptionRoutes);
 
 // Catch-all 404 for undefined routes
 app.use((req: Request, res: Response, next: NextFunction) => {

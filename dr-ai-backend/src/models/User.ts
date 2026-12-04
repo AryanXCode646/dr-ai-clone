@@ -35,6 +35,8 @@ export interface IUser extends Document {
   rating?: number;
   resetPasswordToken?: string;
   resetPasswordExpires?: Date;
+  tokenVersion: number;
+  isActive: boolean;
   isVerified: boolean;
   isDemo: boolean;
   createdAt: Date;
@@ -126,6 +128,14 @@ const userSchema = new Schema<IUser>(
     rating: { type: Number },
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
     isVerified: {
       type: Boolean,
       default: false,

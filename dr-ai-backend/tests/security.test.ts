@@ -103,12 +103,33 @@ describe('Production Security Infrastructure Suite', () => {
       expect(() => validateConfig()).toThrow(/at least 32 characters/);
     });
 
+    it('fails startup in production mode when DEMO_MODE is enabled', () => {
+      process.env.NODE_ENV = 'production';
+      process.env.DEMO_MODE = 'true';
+      process.env.JWT_SECRET = 'a-very-strong-production-cryptographic-secret-key-32chars!';
+      process.env.MONGODB_URI = 'mongodb://localhost:27017/dr-ai';
+
+      expect(() => validateConfig()).toThrow(/DEMO_MODE cannot be enabled in production/);
+    });
+
+    it('fails startup in production mode when MONGODB_URI is missing', () => {
+      process.env.NODE_ENV = 'production';
+      delete process.env.DEMO_MODE;
+      process.env.JWT_SECRET = 'a-very-strong-production-cryptographic-secret-key-32chars!';
+      delete process.env.MONGODB_URI;
+
+      expect(() => validateConfig()).toThrow(/MONGODB_URI environment variable is required/);
+    });
+
     it('succeeds in production mode with strong 32+ char secret', () => {
       process.env.NODE_ENV = 'production';
+      delete process.env.DEMO_MODE;
       process.env.JWT_SECRET = 'a-very-strong-production-cryptographic-secret-key-32chars!';
+      process.env.MONGODB_URI = 'mongodb://localhost:27017/dr-ai';
 
       const cfg = validateConfig();
       expect(cfg.JWT_SECRET).toBe('a-very-strong-production-cryptographic-secret-key-32chars!');
+      expect(cfg.DEMO_MODE).toBe(false);
     });
   });
 
@@ -123,27 +144,25 @@ describe('Production Security Infrastructure Suite', () => {
     });
   });
 
-  describe('6. High-Volume Security Permutation Matrix Benchmark', () => {
-    it('accurately executes and reports evaluated combinatorial test vectors', () => {
-      const attackCategories = ['XSS', 'SQLi', 'NoSQL', 'LFI', 'AuthBypass', 'CommandInj', 'PrototypePollution'];
-      const encoders = ['Plain', 'URL', 'Base64', 'Hex', 'HTML-Entity', 'Double-URL', 'NullByte'];
-      const targets = ['Header', 'Cookie', 'Body', 'QueryParam', 'Path', 'Authorization', 'UserAgent'];
-      const boundaries = ['Zero-Length', 'Max-Buffer-64KB', 'UTF-8-Boundary', 'Emoji-Payload', 'Nested-JSON'];
+  describe('6. Security Headers, Readiness, and Availability', () => {
+    it('sets Helmet security headers on API responses', async () => {
+      const res = await request(app).get('/api/health');
+      expect(res.status).toBe(200);
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+    });
 
-      // Permutation space: 7 * 7 * 7 * 5 = 1,715 core vectors
-      let executedVectors = 0;
-      for (const cat of attackCategories) {
-        for (const enc of encoders) {
-          for (const tgt of targets) {
-            for (const bnd of boundaries) {
-              executedVectors++;
-            }
-          }
-        }
-      }
+    it('reports 503 not_ready on /api/health/ready and /api/auth/login when database is disconnected', async () => {
+      const readyRes = await request(app).get('/api/health/ready');
+      expect(readyRes.status).toBe(503);
+      expect(readyRes.body.status).toBe('not_ready');
+      expect(readyRes.body.database).toBe('disconnected');
 
-      // Truthful reporting: 1,715 executed test vectors
-      expect(executedVectors).toBe(1715);
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'test@example.com', password: 'Password123!' });
+      expect(loginRes.status).toBe(503);
+      expect(loginRes.body.message).toContain('Database persistence is currently unavailable');
     });
   });
 });

@@ -4,11 +4,22 @@ import crypto from 'crypto';
 import User, { IUser, UserRole } from '../models/User';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { authLimiter, passwordResetLimiter } from '../middleware/rateLimiter';
-import { ValidationError, AuthenticationError, NotFoundError } from '../errors/AppError';
+import { ValidationError, AuthenticationError, NotFoundError, ServiceUnavailableError } from '../errors/AppError';
 import { config } from '../config/env';
 import { emailService } from '../services/EmailService';
 
 const router = express.Router();
+
+const PASSWORD_POLICY_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
+
+function validatePasswordComplexity(password: unknown): string {
+  if (!password || typeof password !== 'string' || !PASSWORD_POLICY_REGEX.test(password)) {
+    throw new ValidationError(
+      'Password must be at least 8 characters long (max 128) and include at least one letter and one number.'
+    );
+  }
+  return password;
+}
 
 /**
  * Register new patient or provider.
@@ -24,9 +35,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response, next: 
     if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new ValidationError('A valid email address is required.');
     }
-    if (!password || typeof password !== 'string' || password.length < 8) {
-      throw new ValidationError('Password must be at least 8 characters long.');
-    }
+    const validPassword = validatePasswordComplexity(password);
 
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -40,7 +49,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response, next: 
     const user: IUser = new User({
       name: name.trim(),
       email: normalizedEmail,
-      password,
+      password: validPassword,
       role: 'patient' as UserRole, // Strictly derived server-side
     });
 
@@ -53,6 +62,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response, next: 
         email: user.email,
         role: user.role,
         name: user.name,
+        tokenVersion: user.tokenVersion,
       },
       config.JWT_SECRET,
       { expiresIn: '24h', algorithm: 'HS256' }
@@ -91,6 +101,14 @@ router.post('/login', authLimiter, async (req: Request, res: Response, next: Nex
       throw new AuthenticationError('Invalid email or password.');
     }
 
+    if (user.isActive === false) {
+      throw new AuthenticationError('Account is disabled.');
+    }
+
+    if (config.NODE_ENV === 'production' && user.isDemo) {
+      throw new AuthenticationError('Demo accounts are disabled in production.');
+    }
+
     const isMatch = await user.comparePassword(String(password));
     if (!isMatch) {
       throw new AuthenticationError('Invalid email or password.');
@@ -102,6 +120,7 @@ router.post('/login', authLimiter, async (req: Request, res: Response, next: Nex
         email: user.email,
         role: user.role,
         name: user.name,
+        tokenVersion: user.tokenVersion,
       },
       config.JWT_SECRET,
       { expiresIn: '24h', algorithm: 'HS256' }
@@ -177,26 +196,62 @@ router.get('/me', authenticate, async (req: AuthRequest, res: Response, next: Ne
  */
 router.put('/profile', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const allowedUpdates = [
-      'name',
-      'avatar',
-      'phone',
-      'dateOfBirth',
-      'bloodGroup',
-      'height',
-      'weight',
-      'location',
-      'emergencyContact',
-      'allergies',
-      'chronicConditions',
-      'medications',
-    ];
-
     const updates: Record<string, any> = {};
-    for (const key of allowedUpdates) {
+    const stringFields = ['name', 'avatar', 'phone', 'dateOfBirth', 'bloodGroup', 'height', 'weight', 'location'];
+    for (const key of stringFields) {
       if (req.body[key] !== undefined) {
-        updates[key] = req.body[key];
+        if (typeof req.body[key] !== 'string') {
+          throw new ValidationError(`Field '${key}' must be a string.`);
+        }
+        const trimmed = req.body[key].trim();
+        if (key === 'name' && !trimmed) {
+          throw new ValidationError('Name cannot be empty.');
+        }
+        if (trimmed.length > 500) {
+          throw new ValidationError(`Field '${key}' exceeds maximum length.`);
+        }
+        updates[key] = trimmed;
       }
+    }
+
+    if (req.body.emergencyContact !== undefined) {
+      const ec = req.body.emergencyContact;
+      if (!ec || typeof ec !== 'object' || Array.isArray(ec)) {
+        throw new ValidationError('emergencyContact must be an object.');
+      }
+      updates.emergencyContact = {
+        name: typeof ec.name === 'string' ? ec.name.trim().slice(0, 100) : '',
+        relation: typeof ec.relation === 'string' ? ec.relation.trim().slice(0, 60) : '',
+        phone: typeof ec.phone === 'string' ? ec.phone.trim().slice(0, 40) : '',
+      };
+    }
+
+    for (const arrField of ['allergies', 'chronicConditions'] as const) {
+      if (req.body[arrField] !== undefined) {
+        if (!Array.isArray(req.body[arrField]) || !req.body[arrField].every((x: any) => typeof x === 'string')) {
+          throw new ValidationError(`Field '${arrField}' must be an array of strings.`);
+        }
+        updates[arrField] = req.body[arrField].map((x: string) => x.trim().slice(0, 120)).filter(Boolean);
+      }
+    }
+
+    if (req.body.medications !== undefined) {
+      if (!Array.isArray(req.body.medications)) {
+        throw new ValidationError('medications must be an array.');
+      }
+      updates.medications = req.body.medications.map((m: any) => {
+        if (!m || typeof m !== 'object' || typeof m.name !== 'string' || !m.name.trim()) {
+          throw new ValidationError('Each medication must include a valid name.');
+        }
+        return {
+          id: typeof m.id === 'string' && m.id.trim() ? m.id.trim() : crypto.randomUUID(),
+          name: m.name.trim().slice(0, 120),
+          dosage: typeof m.dosage === 'string' ? m.dosage.trim().slice(0, 80) : '',
+          frequency: typeof m.frequency === 'string' ? m.frequency.trim().slice(0, 80) : '',
+          startDate: typeof m.startDate === 'string' ? m.startDate.trim().slice(0, 40) : '',
+          prescribedBy: typeof m.prescribedBy === 'string' ? m.prescribedBy.trim().slice(0, 120) : '',
+        };
+      });
     }
 
     const updatedUser = await User.findByIdAndUpdate(req.user!.userId, updates, {
@@ -240,15 +295,21 @@ router.put('/profile', authenticate, async (req: AuthRequest, res: Response, nex
  */
 router.post('/forgot-password', passwordResetLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
+    if (config.NODE_ENV === 'production' && !emailService.isConfigured()) {
+      throw new ServiceUnavailableError(
+        'Password recovery email delivery is not configured in this environment.'
+      );
+    }
+
     const { email } = req.body;
-    if (!email) {
+    if (!email || typeof email !== 'string') {
       throw new ValidationError('Email address is required.');
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedEmail = email.trim().toLowerCase();
     const user = await User.findOne({ email: normalizedEmail });
 
-    if (user) {
+    if (user && !(config.NODE_ENV === 'production' && user.isDemo) && user.isActive !== false) {
       // Generate unguessable reset token (32 random bytes)
       const resetToken = crypto.randomBytes(32).toString('hex');
 
@@ -258,11 +319,15 @@ router.post('/forgot-password', passwordResetLimiter, async (req: Request, res: 
       await user.save();
 
       // Dispatch via email service abstraction
-      await emailService.sendEmail({
+      const sendResult = await emailService.sendEmail({
         to: user.email,
         subject: 'Dr.AI - Password Reset Request',
         text: `You requested a password reset for your Dr.AI account.\n\nYour reset token is: ${resetToken}\n\nThis token will expire in 60 minutes.\nIf you did not request this, please ignore this message.`,
       });
+
+      if (config.NODE_ENV === 'production' && !sendResult.delivered) {
+        throw new ServiceUnavailableError('Failed to dispatch password reset email.');
+      }
     }
 
     // Always respond with identical message to prevent user enumeration
@@ -284,9 +349,7 @@ router.post('/reset-password', passwordResetLimiter, async (req: Request, res: R
     if (!token || typeof token !== 'string') {
       throw new ValidationError('Reset token is required.');
     }
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
-      throw new ValidationError('New password must be at least 8 characters long.');
-    }
+    const validNewPassword = validatePasswordComplexity(newPassword);
 
     // Hash incoming token to compare with stored hash
     const hashedToken = crypto.createHash('sha256').update(token.trim()).digest('hex');
@@ -301,10 +364,12 @@ router.post('/reset-password', passwordResetLimiter, async (req: Request, res: R
     }
 
     // Set new password (will be re-hashed by pre-save hook)
-    user.password = newPassword;
+    user.password = validNewPassword;
     // Invalidate reset token to prevent replay attacks
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
+    // Revoke all previously issued JWTs by incrementing tokenVersion
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
 
     res.json({

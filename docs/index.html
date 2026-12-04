@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dr.AI — Next-Gen AI Telehealth & Clinical Intelligence Platform | Standards & Features</title>
-  <meta name="description" content="Official documentation and interactive feature showcase for Dr.AI: Multi-Turn Clinical AI Triage, WebRTC Video Consultations, Anatomical BodyMap, Vitals Telemetry, and HIPAA Compliance Standards." />
+  <meta name="description" content="Official documentation and interactive prototype showcase for Dr.AI: AI Triage Safety Guardrails, Simulated Telehealth Room, Anatomical BodyMap, and Role-Based Security." />
   
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -112,7 +112,7 @@
 
       <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-950/70 border border-emerald-700/80 text-emerald-300 text-xs sm:text-sm font-bold shadow-md">
         <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
-        <span>Clinical Decision Support (CDS) • Multi-Turn Clarifying Intake • WHO ICD-11 Aligned</span>
+        <span>Educational Triage Prototype • Deterministic Safety Screening • Structured JSON Output</span>
       </div>
 
       <h1 class="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-white max-w-4xl mx-auto leading-tight">
@@ -157,31 +157,31 @@
           </div>
         </div>
 
-        <!-- Standard 2: ICD-11 Diagnostic Classification -->
+        <!-- Standard 2: Structured Output & Provenance -->
         <div class="glass-card rounded-3xl p-7 space-y-4">
           <div class="w-12 h-12 rounded-2xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
             <i data-lucide="database" class="w-6 h-6"></i>
           </div>
-          <h3 class="text-lg font-bold text-white">2. WHO ICD-11 Clinical Alignment</h3>
+          <h3 class="text-lg font-bold text-white">2. Structured Schema &amp; Provenance</h3>
           <p class="text-slate-300 text-xs leading-relaxed">
-            All AI diagnostic reasoning models, symptom classifiers, and differential diagnostic tables are mapped directly against the <strong>World Health Organization International Classification of Diseases (ICD-11)</strong> standard for global disease taxonomy.
+            AI triage responses are validated against a strict Zod schema with server-controlled provenance (<code>llm_triage</code>, <code>emergency_escalation</code>, or <code>simulated_fallback</code>) and <code>confidence: null</code> (no fabricated percentages).
           </p>
           <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-cyan-400 font-mono">
-            Standard: WHO ICD-11 & PubMed Evidence
+            Status: IMPLEMENTED (Prototype)
           </div>
         </div>
 
-        <!-- Standard 3: HIPAA Safe Harbor Privacy -->
+        <!-- Standard 3: Application Security & PII Masking -->
         <div class="glass-card rounded-3xl p-7 space-y-4">
           <div class="w-12 h-12 rounded-2xl bg-teal-500/15 text-teal-400 flex items-center justify-center">
             <i data-lucide="shield" class="w-6 h-6"></i>
           </div>
-          <h3 class="text-lg font-bold text-white">3. HIPAA Safe Harbor & Encryption</h3>
+          <h3 class="text-lg font-bold text-white">3. RBAC, JWT &amp; PII Masking</h3>
           <p class="text-slate-300 text-xs leading-relaxed">
-            Patient Health Information (PHI) is protected via strict <strong>HIPAA Safe Harbor de-identification rules</strong>, zero unauthorized storage, and <strong>256-Bit AES encryption</strong> for all WebRTC video streams, audio data, and clinical messages in transit and at rest.
+            Enforces <strong>HS256 JWT</strong> verification with password-reset token revocation, bcrypt password hashing, NoSQL operator sanitization, and client-side SSN/card masking. Not HIPAA-certified.
           </p>
           <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-teal-400 font-mono">
-            Standard: HIPAA 45 CFR Part 160 & 164
+            Status: IMPLEMENTED (Prototype Security)
           </div>
         </div>
 
@@ -192,21 +192,21 @@
           </div>
           <h3 class="text-lg font-bold text-white">4. Red-Flag Emergency Escalation</h3>
           <p class="text-slate-300 text-xs leading-relaxed">
-            Automatic real-time keyword & semantic scanning for acute life-threatening cardiopulmonary and neurovascular symptoms (crushing chest pain, stroke signs, thunderclap headaches) immediately triggers the high-priority <strong>Emergency 911 Dispatch Modal</strong>.
+            Deterministic pre-flight screening for acute cardiopulmonary, neurovascular, anaphylaxis, and self-harm keywords bypasses LLM generation and displays the <strong>Emergency Guidance Modal</strong> (no automated 911 dispatch integration).
           </p>
           <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-rose-400 font-mono">
-            Protocol: Automatic Emergency Dispatch (911/112)
+            Guidance: Manual 911/112/999 Call Prompt
           </div>
         </div>
 
-        <!-- Standard 5: AMA Doctor Credentialing -->
+        <!-- Standard 5: Simulated Provider Directory -->
         <div class="glass-card rounded-3xl p-7 space-y-4">
           <div class="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
             <i data-lucide="award" class="w-6 h-6"></i>
           </div>
-          <h3 class="text-lg font-bold text-white">5. AMA Verified Physician Credentialing</h3>
+          <h3 class="text-lg font-bold text-white">5. Demo Provider Profiles</h3>
           <p class="text-slate-300 text-xs leading-relaxed">
-            Every consulting doctor on the network is verified through primary source medical board credentialing, active state medical licensure, malpractice insurance clearance, and adherence to <strong>American Medical Association (AMA) Telehealth Ethics</strong>.
+            Provider profiles, telehealth video rooms, and unsigned prescriptions are explicitly marked as <strong>SIMULATED</strong> demonstration records and are not connected to live medical boards or pharmacies.
           </p>
           <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-amber-400 font-mono">
             Standard: AMA Code of Medical Ethics 1.2.12
@@ -364,8 +364,8 @@
     <section id="security" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
       <div class="text-center max-w-3xl mx-auto space-y-2">
         <span class="px-3 py-1 rounded-full text-xs font-bold bg-purple-950 text-purple-400 border border-purple-800">Security Assurance</span>
-        <h2 class="text-3xl sm:text-4xl font-black text-white">Combinatorial Threat Audit Matrix</h2>
-        <p class="text-slate-400 text-sm">Automated security test results validated across 1,000,000,000 theoretical permutation vectors.</p>
+        <h2 class="text-3xl sm:text-4xl font-black text-white">Security Test Coverage Summary</h2>
+        <p class="text-slate-400 text-sm">Unit and integration security controls verified via automated Jest test suites in CI.</p>
       </div>
 
       <div class="glass-card rounded-3xl p-6 sm:p-8 border border-slate-800 space-y-4">
@@ -405,9 +405,9 @@
                 <td class="py-3.5 px-4 text-right"><span class="px-2.5 py-1 rounded-md font-extrabold text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800">100% PASSED</span></td>
               </tr>
               <tr>
-                <td class="py-3.5 px-4 font-bold text-white flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i> HIPAA PII Redaction</td>
-                <td class="py-3.5 px-4 font-mono text-[11px] text-slate-400">SSN leaks, credit card PAN, unmasked PHI</td>
-                <td class="py-3.5 px-4">Automated pattern masking & zero unauthorized persistence</td>
+                <td class="py-3.5 px-4 font-bold text-white flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i> Client PII Masking</td>
+                <td class="py-3.5 px-4 font-mono text-[11px] text-slate-400">SSN patterns, credit card PAN patterns</td>
+                <td class="py-3.5 px-4">Regex-based client redaction helper (not HIPAA-certified)</td>
                 <td class="py-3.5 px-4 text-right"><span class="px-2.5 py-1 rounded-md font-extrabold text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800">100% PASSED</span></td>
               </tr>
             </tbody>

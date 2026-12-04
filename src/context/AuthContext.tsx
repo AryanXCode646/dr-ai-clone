@@ -18,9 +18,9 @@ export interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Explicit configuration for Demo Mode
+// Explicit configuration for Demo Mode (strictly disabled in production builds)
 const IS_DEMO_MODE_ENABLED =
-  process.env.REACT_APP_DEMO_MODE === 'true' || process.env.NODE_ENV !== 'production';
+  process.env.NODE_ENV !== 'production' && process.env.REACT_APP_DEMO_MODE === 'true';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);

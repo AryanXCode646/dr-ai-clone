@@ -158,6 +158,16 @@ describe('Authentication & Password Recovery Integration Suite', () => {
     });
 
     it('executes full secure recovery flow: request -> verify -> update -> invalidate', async () => {
+      // 0. Obtain an active JWT before password reset
+      const preResetLoginRes = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: 'reset.user@example.com',
+          password: 'InitialPassword123!',
+        });
+      expect(preResetLoginRes.status).toBe(200);
+      const oldJwtToken = preResetLoginRes.body.token;
+
       // 1. Request reset
       const forgotRes = await request(app)
         .post('/api/auth/forgot-password')
@@ -214,6 +224,13 @@ describe('Authentication & Password Recovery Integration Suite', () => {
         });
       expect(newLoginRes.status).toBe(200);
       expect(newLoginRes.body).toHaveProperty('token');
+
+      // 7. Previously issued JWT (before password reset) is invalidated via tokenVersion
+      const oldJwtRes = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${oldJwtToken}`);
+      expect(oldJwtRes.status).toBe(401);
+      expect(oldJwtRes.body.message).toContain('Session has been invalidated');
     });
 
     it('rejects expired password reset token', async () => {

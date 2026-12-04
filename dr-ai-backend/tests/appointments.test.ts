@@ -13,6 +13,9 @@ describe('Appointments Engine & Concurrency Suite', () => {
   let patientId: string;
   let doctorId = 'doc-1';
 
+  const futureDate = (daysAhead: number): string =>
+    new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
   beforeAll(async () => {
     await connectTestDb();
 
@@ -51,7 +54,7 @@ describe('Appointments Engine & Concurrency Suite', () => {
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
         doctorId: 'doc-1',
-        date: '2026-10-15',
+        date: futureDate(10),
         time: '10:00 AM',
         type: 'video',
         reason: 'Persistent sinus pressure',
@@ -82,7 +85,7 @@ describe('Appointments Engine & Concurrency Suite', () => {
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
         doctorId: 'doc-1',
-        date: '2026-10-20',
+        date: futureDate(12),
         time: '3:00 PM',
         type: 'video',
         reason: 'First consultation',
@@ -95,7 +98,7 @@ describe('Appointments Engine & Concurrency Suite', () => {
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
         doctorId: 'doc-1',
-        date: '2026-10-20',
+        date: futureDate(12),
         time: '3:00 PM',
         type: 'video',
         reason: 'Conflicting consultation',
@@ -111,7 +114,7 @@ describe('Appointments Engine & Concurrency Suite', () => {
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
         doctorId: 'doc-1',
-        date: '2026-10-22',
+        date: futureDate(14),
         time: '11:00 AM',
         reason: 'Transition check',
       });
@@ -141,7 +144,7 @@ describe('Appointments Engine & Concurrency Suite', () => {
   it('handles simultaneous booking requests safely so exactly one succeeds and the other gets 409', async () => {
     const slot = {
       doctorId: 'doc-1',
-      date: '2026-11-05',
+      date: futureDate(16),
       time: '2:00 PM',
       type: 'video',
       reason: 'Simultaneous booking race check',
@@ -163,7 +166,7 @@ describe('Appointments Engine & Concurrency Suite', () => {
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
         doctorId: 'doc-1',
-        date: '2026-11-10',
+        date: futureDate(18),
         time: '4:00 PM',
         type: 'video',
         reason: 'Initial consultation',
@@ -184,7 +187,7 @@ describe('Appointments Engine & Concurrency Suite', () => {
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
         doctorId: 'doc-1',
-        date: '2026-11-10',
+        date: futureDate(18),
         time: '4:00 PM',
         type: 'video',
         reason: 'Rebooked consultation after prior cancellation',
@@ -199,7 +202,7 @@ describe('Appointments Engine & Concurrency Suite', () => {
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
         doctorId: 'doc-1',
-        date: '2026-11-12',
+        date: futureDate(20),
         time: '1:00 PM',
         type: 'video',
         reason: 'State transition authorization test',
@@ -214,5 +217,66 @@ describe('Appointments Engine & Concurrency Suite', () => {
       .send({ status: 'in_progress' });
     expect(patientTransitionRes.status).toBe(403);
     expect(patientTransitionRes.body.message).toContain('Patients cannot advance appointment clinical states');
+  });
+
+  it('rejects invalid dates, invalid times, and appointments in the past', async () => {
+    const invalidDateRes = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        doctorId: 'doc-1',
+        date: 'not-a-valid-date',
+        time: '2:00 PM',
+        reason: 'Invalid date check',
+      });
+    expect(invalidDateRes.status).toBe(400);
+
+    const invalidTimeRes = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        doctorId: 'doc-1',
+        date: futureDate(5),
+        time: '99:99 XM',
+        reason: 'Invalid time check',
+      });
+    expect(invalidTimeRes.status).toBe(400);
+
+    const pastRes = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        doctorId: 'doc-1',
+        date: '2020-01-15',
+        time: '10:00 AM',
+        reason: 'Past date check',
+      });
+    expect(pastRes.status).toBe(400);
+    expect(pastRes.body.message).toContain('past');
+  });
+
+  it('prevents overlapping appointments within the same 30-minute window', async () => {
+    const day = futureDate(22);
+    const first = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        doctorId: 'doc-1',
+        date: day,
+        time: '2:00 PM',
+        reason: 'Initial 30-min slot',
+      });
+    expect(first.status).toBe(201);
+
+    const overlap = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        doctorId: 'doc-1',
+        date: day,
+        time: '2:15 PM',
+        reason: 'Overlapping slot',
+      });
+    expect(overlap.status).toBe(409);
   });
 });

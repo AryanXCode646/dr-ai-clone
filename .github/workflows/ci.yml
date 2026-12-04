@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -17,31 +20,32 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: 18
+        node-version: 20
         cache: 'npm'
 
     - name: Install Frontend Dependencies
-      run: npm install --legacy-peer-deps
+      run: npm ci --legacy-peer-deps
 
-    - name: Run Test Suite & Security Matrix
+    - name: Run Frontend Test Suite & Security Matrix
       run: npm test -- --watchAll=false
 
     - name: Build Production Frontend Bundle
       run: npm run build
-      env:
-        CI: false
 
     - name: Install Backend Dependencies
-      run: |
-        cd dr-ai-backend
-        npm install --legacy-peer-deps
-
-    - name: Run Backend Integration & RBAC Tests
-      run: |
-        cd dr-ai-backend
-        npm test
+      run: npm --prefix dr-ai-backend ci --legacy-peer-deps
 
     - name: Build Backend TypeScript
+      run: npm run build:backend
+
+    - name: Run Backend Integration, RBAC & Security Tests
+      run: npm run test:backend
+
+    - name: Run Synthetic AI Safety Evaluation Harness
+      run: npm run evaluate:ai
+
+    - name: Verify Backend Production-Only Dependency Installation
       run: |
-        cd dr-ai-backend
-        npm run build
+        rm -rf dr-ai-backend/node_modules
+        npm --prefix dr-ai-backend ci --omit=dev --legacy-peer-deps
+        node -e "require('./dr-ai-backend/dist/app.js')"

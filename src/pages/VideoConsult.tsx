@@ -66,17 +66,16 @@ export const VideoConsult: React.FC = () => {
   const [isVideoOn, setIsVideoOn] = useState(true);
   const [callDuration, setCallDuration] = useState(0);
   const [inCallTab, setInCallTab] = useState<'none' | 'chat' | 'notes'>('none');
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [inCallMessages, setInCallMessages] = useState<Array<{ sender: string; text: string; time: string }>>([
     {
-      sender: 'Dr. Sarah Johnson, MD',
-      text: 'Hello Alex! I have your AI symptom triage report. How are you feeling right now?',
-      time: 'Just now',
+      sender: 'System (Demo Room)',
+      text: 'Simulated telehealth room active. Local camera preview only — no live WebRTC peer connection or real clinician is connected.',
+      time: 'Session start',
     },
   ]);
   const [inCallInput, setInCallInput] = useState('');
-  const [doctorNotes, setDoctorNotes] = useState(
-    'Patient presenting with mild headache and seasonal allergic rhinitis. Lungs clear to auscultation. Vitals stable.'
-  );
+  const [doctorNotes, setDoctorNotes] = useState('');
 
   // Post-call Feedback & Prescription Modal
   const [postCallModalOpen, setPostCallModalOpen] = useState(false);
@@ -111,24 +110,37 @@ export const VideoConsult: React.FC = () => {
     return () => clearInterval(interval);
   }, [isInCall]);
 
+  // Release camera/mic tracks cleanly on component unmount
+  useEffect(() => {
+    return () => {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+      }
+    };
+  }, []);
+
   // Request actual camera/mic stream when entering call
   const startLiveConsultation = async (doctor: Doctor) => {
     setActiveDoctor(doctor);
+    setMediaError(null);
     setIsInCall(true);
 
     try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: true,
-        });
-        mediaStreamRef.current = stream;
-        if (localVideoRef.current) {
-          localVideoRef.current.srcObject = stream;
-        }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setMediaError('Camera and microphone APIs are not supported in this browser.');
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true,
+      });
+      mediaStreamRef.current = stream;
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
       }
     } catch (err) {
-      console.log('Camera/Mic permission not granted or unavailable, fallback mode active:', err);
+      setMediaError('Camera/microphone permission was denied or no device was found. Running in preview-off mode.');
     }
   };
 
@@ -137,44 +149,11 @@ export const VideoConsult: React.FC = () => {
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());
       mediaStreamRef.current = null;
     }
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
+    }
     setIsInCall(false);
-
-    // Prepare generated prescription data
-    const rx = {
-      doctorName: activeDoctor.name,
-      doctorSpecialty: activeDoctor.specialty,
-      doctorHospital: activeDoctor.hospital,
-      patientName: user?.name || 'Alex Rivera',
-      patientAge: '30',
-      patientGender: 'Male',
-      date: new Date().toLocaleDateString(),
-      diagnosis: 'Acute Upper Respiratory Allergic Rhinopathy',
-      medicines: [
-        {
-          name: 'Cetirizine Hydrochloride (Zyrtec)',
-          dosage: '10mg',
-          frequency: '1 tablet once daily at bedtime',
-          duration: '14 days',
-        },
-        {
-          name: 'Fluticasone Propionate Nasal Spray',
-          dosage: '50mcg / spray',
-          frequency: '2 sprays in each nostril daily',
-          duration: '30 days',
-        },
-        {
-          name: 'Saline Sinus Rinse',
-          dosage: 'Isotonic buffer',
-          frequency: 'As needed morning and night',
-          duration: 'As needed',
-        },
-      ],
-      advice:
-        'Stay well hydrated. Avoid outdoor allergens during high pollen counts. If shortness of breath worsens, use prescribed albuterol inhaler.',
-      followUp: 'Schedule telehealth follow-up in 2 weeks if symptoms do not resolve.',
-    };
-
-    setPrescriptionData(rx);
+    setPrescriptionData(null);
     setPostCallModalOpen(true);
   };
 
@@ -206,18 +185,6 @@ export const VideoConsult: React.FC = () => {
 
     setInCallMessages((prev) => [...prev, newMsg]);
     setInCallInput('');
-
-    // Simulated doctor reply
-    setTimeout(() => {
-      setInCallMessages((prev) => [
-        ...prev,
-        {
-          sender: activeDoctor.name,
-          text: 'Got it! I am noting that down in your clinical summary chart.',
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-    }, 1500);
   };
 
   const formatTime = (secs: number) => {
@@ -258,7 +225,7 @@ export const VideoConsult: React.FC = () => {
             <Box className="flex items-center gap-3">
               <Box className="w-3 h-3 rounded-full bg-red-500 animate-ping" />
               <Typography variant="subtitle1" className="font-bold text-gray-900 dark:text-white">
-                Encrypted HD Telehealth Session • {activeDoctor.name}
+                Simulated Telehealth Room (Local Preview Only) • {activeDoctor.name}
               </Typography>
               <Chip
                 label={`Call Time: ${formatTime(callDuration)}`}
@@ -285,6 +252,13 @@ export const VideoConsult: React.FC = () => {
               </Button>
             </Box>
           </Box>
+
+          {/* Media Permission Error Banner */}
+          {mediaError && (
+            <Box className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 font-semibold">
+              ⚠️ {mediaError}
+            </Box>
+          )}
 
           {/* Main Video Grid */}
           <Grid container spacing={3}>
@@ -499,25 +473,25 @@ export const VideoConsult: React.FC = () => {
                       <Button
                         fullWidth
                         variant="outlined"
+                        disabled={!doctorNotes.trim()}
                         onClick={() => {
                           setPrescriptionData({
                             doctorName: activeDoctor.name,
                             doctorSpecialty: activeDoctor.specialty,
                             doctorHospital: activeDoctor.hospital,
-                            patientName: user?.name || 'Alex Rivera',
+                            patientName: user?.name || 'Patient',
                             date: new Date().toLocaleDateString(),
-                            diagnosis: 'Acute Upper Respiratory Allergic Rhinopathy',
-                            medicines: [
-                              { name: 'Cetirizine 10mg', dosage: '1 tab', frequency: 'Once daily', duration: '14 days' },
-                            ],
-                            advice: doctorNotes,
+                            diagnosis: 'Demo Consultation Notes (Unsigned Prototype)',
+                            signingStatus: 'demo_unsigned',
+                            medicines: [],
+                            advice: doctorNotes.trim(),
                           });
                           setPrescriptionOpen(true);
                         }}
                         startIcon={<Download className="w-4 h-4" />}
                         sx={{ borderRadius: 2, fontWeight: 'bold' }}
                       >
-                        Preview Digital Rx
+                        Preview Demo Notes Summary
                       </Button>
                     </>
                   )}
@@ -538,7 +512,7 @@ export const VideoConsult: React.FC = () => {
               Consult with Experienced Physicians
             </Typography>
             <Typography variant="body1" className="text-gray-500 dark:text-gray-400">
-              Book scheduled visits or connect instantly via encrypted HD video calls with leading specialists.
+              Schedule simulated demo visits or preview the telehealth room interface with demo provider profiles.
             </Typography>
           </Box>
 

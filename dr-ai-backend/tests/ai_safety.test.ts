@@ -41,13 +41,12 @@ describe('Clinical AI Safety & Emergency Triage Suite', () => {
   });
 
 
+  afterEach(() => {
+    clinicalService.setOpenAIClient(null);
+  });
+
   test('rejects malformed provider output and falls back to demo', async () => {
-    // Mock OpenAI parse to return malformed data (missing summary)
-    const originalKey = process.env.OPENAI_API_KEY;
-    process.env.OPENAI_API_KEY = 'test-key';
-    jest.resetModules();
-    const { clinicalService: malformedService } = await import('../src/services/ClinicalConversationService');
-    (malformedService as any).openai = {
+    clinicalService.setOpenAIClient({
       beta: {
         chat: {
           completions: {
@@ -59,27 +58,16 @@ describe('Clinical AI Safety & Emergency Triage Suite', () => {
           },
         },
       },
-    };
-    const originalService = require('../src/services/ClinicalConversationService').clinicalService;
-    require('../src/services/ClinicalConversationService').clinicalService = malformedService;
+    } as any);
 
     const res = await request(app).post('/api/chat/message').send({ message: 'test symptom' });
     expect(res.status).toBe(200);
-    // Expect fallback provenance
     expect(res.body.provenance).toBe('simulated_fallback');
     expect(res.body.isEmergency).toBe(false);
-
-    // Restore
-    process.env.OPENAI_API_KEY = originalKey;
-    require('../src/services/ClinicalConversationService').clinicalService = originalService;
   });
 
   test('provider returns Emergency urgency and server routes correctly', async () => {
-    const originalKey = process.env.OPENAI_API_KEY;
-    process.env.OPENAI_API_KEY = 'test-key';
-    jest.resetModules();
-    const { clinicalService: emergencyService } = await import('../src/services/ClinicalConversationService');
-    (emergencyService as any).openai = {
+    clinicalService.setOpenAIClient({
       beta: {
         chat: {
           completions: {
@@ -91,29 +79,25 @@ describe('Clinical AI Safety & Emergency Triage Suite', () => {
           },
         },
       },
-    };
-    const originalService = require('../src/services/ClinicalConversationService').clinicalService;
-    require('../src/services/ClinicalConversationService').clinicalService = emergencyService;
+    } as any);
 
     const res = await request(app).post('/api/chat/message').send({ message: 'test emergency' });
     expect(res.status).toBe(200);
     expect(res.body.urgency).toBe('Emergency');
     expect(res.body.isEmergency).toBe(true);
     expect(res.body.provenance).toBe('emergency_escalation');
-
-    process.env.OPENAI_API_KEY = originalKey;
-    require('../src/services/ClinicalConversationService').clinicalService = originalService;
   });
 
 
 
   describe('Medical Image Intake for Clinician Review', () => {
     it('accepts valid JPEG base64 image and records for clinician review', async () => {
-      const dummyBase64 = Buffer.from('fake-image-bytes').toString('base64');
+      // Valid JPEG magic header (FF D8 FF E0)
+      const validJpegBase64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]).toString('base64');
       const res = await request(app)
         .post('/api/chat/upload-image')
         .send({
-          imageBase64: dummyBase64,
+          imageBase64: validJpegBase64,
           filename: 'skin_rash.jpg',
           mimeType: 'image/jpeg',
         });
@@ -121,7 +105,22 @@ describe('Clinical AI Safety & Emergency Triage Suite', () => {
       expect(res.status).toBe(200);
       expect(res.body.status).toBe('received_for_review');
       expect(res.body.reviewMode).toBe('demo_clinician_intake');
-      expect(res.body.label).toContain('clinician review / demo analysis');
+      expect(res.body.persisted).toBe(false);
+      expect(res.body.label).toContain('demo clinician review');
+    });
+
+    it('rejects spoofed non-JPEG bytes claiming image/jpeg MIME type', async () => {
+      const spoofedBase64 = Buffer.from('<script>alert(1)</script>').toString('base64');
+      const res = await request(app)
+        .post('/api/chat/upload-image')
+        .send({
+          imageBase64: spoofedBase64,
+          filename: 'payload.jpg',
+          mimeType: 'image/jpeg',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('binary signature does not match');
     });
 
     it('rejects unsupported file MIME types (e.g. executable/script)', async () => {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Container,
@@ -51,35 +51,62 @@ export const Profile: React.FC = () => {
   const [newAllergy, setNewAllergy] = useState('');
   const [selectedRx, setSelectedRx] = useState<any>(null);
   const [rxModalOpen, setRxModalOpen] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   // Edit profile form state
   const [editForm, setEditForm] = useState({
-    name: user?.name || 'Alex Rivera',
-    email: user?.email || 'alex.rivera@example.com',
-    phone: user?.phone || '+1 (555) 234-5678',
-    location: user?.location || 'San Francisco, CA',
-    bloodGroup: user?.bloodGroup || 'A+',
-    height: user?.height || '178 cm',
-    weight: user?.weight || '72 kg',
+    name: user?.name || '',
+    phone: user?.phone || '',
+    location: user?.location || '',
+    bloodGroup: user?.bloodGroup || '',
+    height: user?.height || '',
+    weight: user?.weight || '',
   });
 
-  const handleSaveProfile = () => {
-    updateProfile(editForm);
-    setIsEditProfileOpen(false);
-  };
+  useEffect(() => {
+    if (user) {
+      setEditForm({
+        name: user.name || '',
+        phone: user.phone || '',
+        location: user.location || '',
+        bloodGroup: user.bloodGroup || '',
+        height: user.height || '',
+        weight: user.weight || '',
+      });
+    }
+  }, [user]);
 
-  const handleAddAllergy = () => {
-    if (newAllergy.trim()) {
-      const current = user?.allergies || [];
-      updateProfile({ allergies: [...current, newAllergy.trim()] });
-      setNewAllergy('');
-      setIsAddAllergyOpen(false);
+  const handleSaveProfile = async () => {
+    if (profileSaving) return;
+    setProfileSaving(true);
+    setProfileError(null);
+    try {
+      const ok = await updateProfile(editForm);
+      if (ok) {
+        setIsEditProfileOpen(false);
+      } else {
+        setProfileError('Failed to save profile changes. Please try again.');
+      }
+    } finally {
+      setProfileSaving(false);
     }
   };
 
-  const handleRemoveAllergy = (allergy: string) => {
+  const handleAddAllergy = async () => {
+    if (newAllergy.trim()) {
+      const current = user?.allergies || [];
+      const ok = await updateProfile({ allergies: [...current, newAllergy.trim()] });
+      if (ok) {
+        setNewAllergy('');
+        setIsAddAllergyOpen(false);
+      }
+    }
+  };
+
+  const handleRemoveAllergy = async (allergy: string) => {
     const current = user?.allergies || [];
-    updateProfile({ allergies: current.filter((a) => a !== allergy) });
+    await updateProfile({ allergies: current.filter((a) => a !== allergy) });
   };
 
   const upcomingApts = appointments.filter(
@@ -111,7 +138,7 @@ export const Profile: React.FC = () => {
             <Box className="space-y-1">
               <Box className="flex items-center gap-2">
                 <Typography variant="h4" className="font-black text-gray-900 dark:text-white">
-                  {user?.name || 'Alex Rivera'}
+                  {user?.name || 'Guest User'}
                 </Typography>
                 <Chip
                   label={user?.role === 'doctor' ? 'Verified Physician' : 'Patient ID: DR-84920'}
@@ -127,10 +154,10 @@ export const Profile: React.FC = () => {
                   <Mail className="w-3.5 h-3.5 text-emerald-500" /> {user?.email}
                 </span>
                 <span className="flex items-center gap-1">
-                  <Phone className="w-3.5 h-3.5 text-cyan-500" /> {user?.phone || '+1 (555) 234-5678'}
+                  <Phone className="w-3.5 h-3.5 text-cyan-500" /> {user?.phone || 'Not provided'}
                 </span>
                 <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-rose-500" /> {user?.location || 'San Francisco, CA'}
+                  <MapPin className="w-3.5 h-3.5 text-rose-500" /> {user?.location || 'Not provided'}
                 </span>
               </Box>
             </Box>
@@ -524,8 +551,8 @@ export const Profile: React.FC = () => {
             fullWidth
             label="Email"
             size="small"
-            value={editForm.email}
-            onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+            value={user?.email || ''}
+            disabled
           />
           <TextField
             fullWidth
@@ -571,9 +598,16 @@ export const Profile: React.FC = () => {
             onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
           />
 
+          {profileError && (
+            <Typography variant="caption" className="text-red-500 font-semibold block">
+              {profileError}
+            </Typography>
+          )}
+
           <Button
             fullWidth
             variant="contained"
+            disabled={profileSaving}
             onClick={handleSaveProfile}
             startIcon={<Check className="w-4 h-4" />}
             sx={{
@@ -583,7 +617,7 @@ export const Profile: React.FC = () => {
               mt: 2,
             }}
           >
-            Save Profile Changes
+            {profileSaving ? 'Saving...' : 'Save Profile Changes'}
           </Button>
         </DialogContent>
       </Dialog>

@@ -180,7 +180,7 @@ export const Hospitals: React.FC = () => {
             Nearest Emergency Rooms & Hospitals
           </Typography>
           <Typography variant="body1" className="text-gray-500 dark:text-gray-400">
-            Simulated demonstration ER directories, specialty trauma capabilities, and mapped route dispatch.
+            Simulated demonstration ER directories and specialty trauma capabilities (static San Francisco sample data).
           </Typography>
         </Box>
 
@@ -216,7 +216,7 @@ export const Hospitals: React.FC = () => {
         <Box className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
           <CheckCircle className="w-4 h-4 flex-shrink-0 text-emerald-600" />
           <span>
-            GPS coordinates received ({userLocation?.lat.toFixed(4)}, {userLocation?.lng.toFixed(4)}). Distances calibrated to demonstration Bay Area trauma network.
+            Browser GPS coordinates received ({userLocation?.lat.toFixed(4)}, {userLocation?.lng.toFixed(4)}). Note: Facility distances, drive times, and ER wait times below are static San Francisco demonstration records and are not dynamically calculated from your location.
           </span>
         </Box>
       )}

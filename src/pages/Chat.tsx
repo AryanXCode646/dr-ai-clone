@@ -31,6 +31,7 @@ import { useAppointments } from '../context/AppointmentContext';
 import { EmergencyModal } from '../components/EmergencyModal';
 import { BookingModal } from '../components/BookingModal';
 import { chatService } from '../services/chatService';
+import { hasEmergencyKeywords } from '../utils/sanitize';
 
 interface SpecialistPersona {
   id: string;
@@ -92,7 +93,7 @@ const SPECIALIST_PERSONAS: SpecialistPersona[] = [
 
 interface DiagnosticCard {
   primaryImpression: string;
-  confidence: number;
+  confidence: number | null;
   urgency: 'Low' | 'Moderate' | 'High' | 'Emergency';
   differential: Array<{ condition: string; probability: string }>;
   recommendations: string[];
@@ -109,6 +110,7 @@ interface Message {
   image?: string;
   diagnosticCard?: DiagnosticCard;
   suggestedOptions?: string[];
+  isError?: boolean;
 }
 
 interface InterviewState {
@@ -154,6 +156,8 @@ export const Chat: React.FC = () => {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  const [uploadedImageMeta, setUploadedImageMeta] = useState<{ name: string; mimeType: string } | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [emergencySymptom, setEmergencySymptom] = useState('');
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -229,20 +233,40 @@ export const Chat: React.FC = () => {
     window.speechSynthesis.speak(utterance);
   };
 
-  // Handle Photo / File Upload
+  // Handle Photo / File Upload with strict MIME & size validation
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setUploadedImage(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    setImageError(null);
+    if (!file) return;
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      setImageError('Unsupported image format. Please select a JPEG, PNG, or WEBP file.');
+      e.target.value = '';
+      return;
     }
+
+    const maxBytes = 3.75 * 1024 * 1024; // Matches 5MB base64 backend limit
+    if (file.size > maxBytes) {
+      setImageError('Image exceeds maximum allowed size (3.75 MB).');
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setUploadedImage(reader.result as string);
+      setUploadedImageMeta({ name: file.name, mimeType: file.type });
+    };
+    reader.onerror = () => {
+      setImageError('Failed to read selected image file.');
+    };
+    reader.readAsDataURL(file);
   };
 
   // Main user message handler calling backend clinical intelligence pipeline
   const handleUserMessage = async (text: string) => {
+    if (isLoading) return;
     if (!text.trim() && !uploadedImage) return;
 
     if (text.includes('Start New Clinical Triage') || text.includes('🔄')) {
@@ -283,6 +307,7 @@ export const Chat: React.FC = () => {
     }
 
     const currentImage = uploadedImage;
+    const currentImageMeta = uploadedImageMeta;
     const userMessage: Message = {
       id: 'msg-' + Date.now(),
       sender: 'user',
@@ -294,16 +319,22 @@ export const Chat: React.FC = () => {
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setUploadedImage(null);
+    setUploadedImageMeta(null);
+    setImageError(null);
     setIsLoading(true);
 
     try {
       if (currentImage) {
         // Send image to backend intake for clinician review
-        await chatService.uploadImage(currentImage, 'clinical_intake.jpg', 'image/jpeg');
+        await chatService.uploadImage(
+          currentImage,
+          currentImageMeta?.name || 'clinical_intake.jpg',
+          currentImageMeta?.mimeType || 'image/jpeg'
+        );
       }
 
       const history = messages
-        .filter((m) => m.id !== 'msg-init')
+        .filter((m) => m.id !== 'msg-init' && !m.isError)
         .slice(-6)
         .map((m) => ({
           sender: m.sender === 'user' ? ('user' as const) : ('assistant' as const),
@@ -323,7 +354,7 @@ export const Chat: React.FC = () => {
 
       const card: DiagnosticCard = {
         primaryImpression: assessment.possibleConditions[0]?.name || assessment.summary,
-        confidence: null as any,
+        confidence: null,
         urgency: assessment.urgency,
         differential: assessment.possibleConditions.map((c) => ({
           condition: c.name,
@@ -349,25 +380,24 @@ export const Chat: React.FC = () => {
       };
 
       setMessages((prev) => [...prev, aiResponse]);
-    } catch (err) {
-      console.warn('Backend clinical triage inquiry encountered an error; falling back to rule intake:', err);
-      const fallbackCard: DiagnosticCard = {
-        primaryImpression: 'General Symptom Intake (Clinical Review Recommended)',
-        confidence: null as any,
-        urgency: 'Low',
-        differential: [{ condition: 'Non-emergency symptom cluster', probability: 'In-person medical exam recommended' }],
-        recommendations: ['Schedule a consultation with a licensed physician.'],
-        otcSuggestions: ['Do not self-medicate without doctor confirmation.'],
-        doctorQuestions: ['Are symptoms worsening over time?'],
-        redFlags: ['Shortness of breath', 'Chest pressure', 'High fever'],
-      };
+    } catch (err: any) {
+      const emergencyDetected = hasEmergencyKeywords(text);
+      if (emergencyDetected) {
+        setEmergencySymptom(text);
+        setEmergencyOpen(true);
+      }
+
+      const serverError = err?.response?.data?.message;
+      const errorText = emergencyDetected
+        ? '⚠️ EMERGENCY SAFETY NOTICE: The clinical AI service is currently unavailable, and your message contains potential emergency symptoms. Call 911 (US), 112 (EU), or 999 (UK) or go to the nearest Emergency Department immediately.'
+        : `⚠️ Clinical AI Service Unavailable: ${serverError || 'Unable to reach the clinical triage service.'} No medical assessment or urgency rating was generated. If you are experiencing severe, worsening, or emergency symptoms, call 911 or seek immediate in-person medical care.`;
 
       const aiResponse: Message = {
         id: 'msg-' + (Date.now() + 1),
         sender: 'ai',
-        text: `### 📋 Clinical Triage Notice\n\nYour reported input has been recorded: "${text}".\n\n*Note: This AI assessment is educational and not a substitute for a licensed healthcare provider.*`,
+        text: errorText,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        diagnosticCard: fallbackCard,
+        isError: true,
         suggestedOptions: ['📅 Book Video Consult with MD', '🔄 Start New Clinical Triage'],
       };
 
@@ -377,8 +407,23 @@ export const Chat: React.FC = () => {
     }
   };
 
-  // Download PDF Report
+  // Download PDF Report (only exports verified clinical assessments, never error states)
   const downloadConsultationPDF = () => {
+    const assessmentMessages = messages.filter((m) => m.diagnosticCard && !m.isError);
+    if (assessmentMessages.length === 0) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: 'msg-' + Date.now(),
+          sender: 'ai',
+          text: 'ℹ️ No completed clinical assessment is available to export. Technical errors and unavailable states are not exported as clinical reports.',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isError: true,
+        },
+      ]);
+      return;
+    }
+
     const doc = new jsPDF();
 
     doc.setFillColor(16, 185, 129);
@@ -681,6 +726,11 @@ export const Chat: React.FC = () => {
 
         {/* Input Bar & Media Controls */}
         <Box className="pt-3 border-t border-gray-200 dark:border-slate-800">
+          {imageError && (
+            <Typography variant="caption" className="text-red-500 font-semibold block mb-2">
+              {imageError}
+            </Typography>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
