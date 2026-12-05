@@ -244,6 +244,40 @@ describe('RBAC & Authorization Escalation Test Matrix', () => {
       expect(res.body).toHaveProperty('prescriptionId');
       expect(res.body.prescriptionId).toMatch(/^RX-[0-9A-F]{4}-[0-9A-F]{4}$/);
       expect(res.body.signingStatus).toBe('demo_unsigned'); // Truthful status
+
+      // Ownership: Patient B and Doctor B cannot read Patient A's prescription
+      const rxId = res.body.prescriptionId;
+      const patientBRead = await request(app)
+        .get(`/api/prescriptions/${rxId}`)
+        .set('Authorization', `Bearer ${patientBToken}`);
+      expect(patientBRead.status).toBe(403);
+
+      const doctorBRead = await request(app)
+        .get(`/api/prescriptions/${rxId}`)
+        .set('Authorization', `Bearer ${doctorBToken}`);
+      expect(doctorBRead.status).toBe(403);
+
+      // Patient A can read their own prescription
+      const patientARead = await request(app)
+        .get(`/api/prescriptions/${rxId}`)
+        .set('Authorization', `Bearer ${patientAToken}`);
+      expect(patientARead.status).toBe(200);
+    });
+
+    it('blocks a doctor from issuing a prescription linked to another doctor appointment', async () => {
+      const res = await request(app)
+        .post('/api/prescriptions')
+        .set('Authorization', `Bearer ${doctorBToken}`)
+        .send({
+          patientId: patientAId,
+          appointmentId: appointmentAId,
+          diagnosis: 'Cross-doctor tamper attempt',
+          medications: [{ name: 'Amoxicillin', dosage: '500mg', frequency: 'TID', duration: '7 days' }],
+          advice: 'Complete full course',
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.message).toContain("another doctor's appointment");
     });
   });
 

@@ -29,10 +29,23 @@ app.use(
   })
 );
 
-// CORS configuration
+// CORS configuration: strict explicit allowlist in production
+const allowedOrigins = config.CORS_ORIGIN.split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const corsOriginOption: boolean | string[] =
+  config.NODE_ENV === 'production'
+    ? allowedOrigins.length > 0 && !allowedOrigins.includes('*')
+      ? allowedOrigins
+      : false
+    : config.CORS_ORIGIN === '*'
+    ? true
+    : Array.from(new Set([...allowedOrigins, 'http://localhost:3000']));
+
 app.use(
   cors({
-    origin: config.CORS_ORIGIN === '*' ? true : [config.CORS_ORIGIN, 'http://localhost:3000'],
+    origin: corsOriginOption,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
     credentials: true,

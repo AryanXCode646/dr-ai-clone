@@ -231,6 +231,23 @@ describe('Authentication & Password Recovery Integration Suite', () => {
         .set('Authorization', `Bearer ${oldJwtToken}`);
       expect(oldJwtRes.status).toBe(401);
       expect(oldJwtRes.body.message).toContain('Session has been invalidated');
+
+      // 8. Deactivating the account immediately invalidates active JWT and blocks login
+      await User.updateOne({ email: 'reset.user@example.com' }, { isActive: false });
+      const deactivatedMeRes = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${newLoginRes.body.token}`);
+      expect(deactivatedMeRes.status).toBe(401);
+      expect(deactivatedMeRes.body.message).toContain('Account is disabled');
+
+      const deactivatedLoginRes = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: 'reset.user@example.com',
+          password: 'BrandNewPassword123!',
+        });
+      expect(deactivatedLoginRes.status).toBe(401);
+      expect(deactivatedLoginRes.body.message).toContain('Account is disabled');
     });
 
     it('rejects expired password reset token', async () => {

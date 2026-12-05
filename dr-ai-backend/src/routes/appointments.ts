@@ -233,19 +233,48 @@ router.post(
 
       await appointment.save();
 
-      // 7. Optimistic post-write overlap verification for non-identical overlapping slots
-      const raceOverlap = await Appointment.findOne({
+      // 7. Deterministic post-write overlap verification for non-identical overlapping slots.
+      // Tie-breaks by (createdAt, _id) so exactly one concurrent request wins and losers roll back cleanly.
+      const isEarlierThanSelf = (other: { createdAt: Date; _id: unknown }): boolean => {
+        const otherMs = other.createdAt.getTime();
+        const selfMs = appointment.createdAt.getTime();
+        if (otherMs !== selfMs) return otherMs < selfMs;
+        return String(other._id) < String(appointment._id);
+      };
+
+      const doctorRaceOverlap = await Appointment.findOne({
         _id: { $ne: appointment._id },
         doctorId: doctor.id,
         status: { $in: activeStatuses },
         scheduledStart: { $lt: scheduledEnd },
         scheduledEnd: { $gt: scheduledStart },
-      }).sort({ createdAt: 1 });
+      })
+        .sort({ createdAt: 1, _id: 1 })
+        .select('_id createdAt')
+        .lean();
 
-      if (raceOverlap && raceOverlap.createdAt <= appointment.createdAt) {
+      if (doctorRaceOverlap && isEarlierThanSelf(doctorRaceOverlap)) {
         await Appointment.deleteOne({ _id: appointment._id });
         throw new ConflictError(
           `Doctor ${doctor.name} already has a confirmed booking overlapping ${time} on ${date}. Please select another time slot.`
+        );
+      }
+
+      const patientRaceOverlap = await Appointment.findOne({
+        _id: { $ne: appointment._id },
+        patient: patient._id,
+        status: { $in: activeStatuses },
+        scheduledStart: { $lt: scheduledEnd },
+        scheduledEnd: { $gt: scheduledStart },
+      })
+        .sort({ createdAt: 1, _id: 1 })
+        .select('_id createdAt')
+        .lean();
+
+      if (patientRaceOverlap && isEarlierThanSelf(patientRaceOverlap)) {
+        await Appointment.deleteOne({ _id: appointment._id });
+        throw new ConflictError(
+          'You already have an active appointment overlapping this time slot.'
         );
       }
 

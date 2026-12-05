@@ -279,4 +279,74 @@ describe('Appointments Engine & Concurrency Suite', () => {
       });
     expect(overlap.status).toBe(409);
   });
+
+  it('resolves concurrent overlapping bookings with different start times (10:00 and 10:15) across different patients so exactly one wins', async () => {
+    const patientB = new User({
+      name: 'Second Patient',
+      email: 'second.patient@example.com',
+      password: 'Password123!',
+      role: 'patient',
+    });
+    await patientB.save();
+    const patientBToken = jwt.sign(
+      { userId: String(patientB._id), email: patientB.email, role: patientB.role },
+      config.JWT_SECRET,
+      { algorithm: 'HS256', expiresIn: '1h' }
+    );
+
+    const day = futureDate(25);
+    const [resA, resB] = await Promise.all([
+      request(app)
+        .post('/api/appointments')
+        .set('Authorization', `Bearer ${patientToken}`)
+        .send({
+          doctorId: 'doc-1',
+          date: day,
+          time: '10:00 AM',
+          type: 'video',
+          reason: 'Concurrent overlap slot A (10:00-10:30)',
+        }),
+      request(app)
+        .post('/api/appointments')
+        .set('Authorization', `Bearer ${patientBToken}`)
+        .send({
+          doctorId: 'doc-1',
+          date: day,
+          time: '10:15 AM',
+          type: 'video',
+          reason: 'Concurrent overlap slot B (10:15-10:45)',
+        }),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort();
+    expect(statuses).toEqual([201, 409]);
+
+    // Verify persisted invariant: exactly 1 active appointment exists for doc-1 on that day
+    const activeCount = await Appointment.countDocuments({
+      doctorId: 'doc-1',
+      status: { $in: ['scheduled', 'confirmed', 'in_progress'] },
+    });
+    expect(activeCount).toBe(1);
+
+    // Winner can be cancelled, allowing legitimate rebooking of the overlapping slot
+    const winner = resA.status === 201 ? resA.body : resB.body;
+    const winnerToken = resA.status === 201 ? patientToken : patientBToken;
+    const cancelRes = await request(app)
+      .post(`/api/appointments/${winner._id}/cancel`)
+      .set('Authorization', `Bearer ${winnerToken}`)
+      .send({ reason: 'Rescheduling' });
+    expect(cancelRes.status).toBe(200);
+
+    const rebookRes = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${patientBToken}`)
+      .send({
+        doctorId: 'doc-1',
+        date: day,
+        time: '10:15 AM',
+        type: 'video',
+        reason: 'Legitimate rebook after cancellation',
+      });
+    expect(rebookRes.status).toBe(201);
+  });
 });
