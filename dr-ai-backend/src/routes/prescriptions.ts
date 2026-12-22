@@ -144,7 +144,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response, next: Nex
         throw new ValidationError('Referenced appointment does not belong to the specified patient.');
       }
       const isAssignedDoctor =
-        appointment.doctorId === req.user!.userId || appointment.doctorName === issuer.name;
+        appointment.doctorAccountId?.toString() === req.user!.userId;
       if (req.user!.role !== 'admin' && !isAssignedDoctor) {
         throw new AuthorizationError('You cannot issue a prescription for another doctor\'s appointment.');
       }

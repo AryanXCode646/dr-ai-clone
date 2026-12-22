@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { EmergencyModal } from '../components/EmergencyModal';
+import { emergencyConfig } from '../config/emergency';
 
 interface HospitalFacility {
   id: string;
@@ -166,7 +167,7 @@ export const Hospitals: React.FC = () => {
           [DEMO DATA — SIMULATED AVAILABILITY]
         </Typography>
         <Typography variant="body2" className="text-xs text-amber-800 dark:text-amber-300">
-          Emergency department wait times, bed availability, and hospital listings shown on this page are simulated prototype records for demonstration only. Dr.AI does not receive live hospital telemetry. If you are experiencing a life-threatening medical emergency, call 911 immediately.
+          Emergency department wait times, bed availability, and hospital listings shown on this page are simulated prototype records for demonstration only. Dr.AI does not receive live hospital telemetry. If you are experiencing a life-threatening medical emergency, {emergencyConfig.primaryNumber ? `call ${emergencyConfig.primaryNumber} immediately.` : 'contact your local emergency services immediately.'}
         </Typography>
       </Alert>
 
@@ -206,7 +207,7 @@ export const Hospitals: React.FC = () => {
             startIcon={<PhoneCall className="w-5 h-5 animate-bounce" />}
             sx={{ borderRadius: 2.5, fontWeight: 700, px: 3, py: 1.4 }}
           >
-            Call 911 Emergency
+            {emergencyConfig.primaryNumber ? `Call ${emergencyConfig.primaryNumber} Emergency` : 'Emergency Guidance'}
           </Button>
         </Box>
       </Box>
@@ -400,7 +401,7 @@ export const Hospitals: React.FC = () => {
                 Emergency Transit Checklist:
               </Typography>
               <p>• Have your ID and insurance card accessible if possible.</p>
-              <p>• If patient is unstable or in severe respiratory distress, pull over and call 911 immediately.</p>
+              <p>• If patient is unstable or in severe respiratory distress, pull over and {emergencyConfig.primaryNumber ? `call ${emergencyConfig.primaryNumber} immediately.` : 'contact your local emergency services immediately.'}</p>
               <p>• Emergency Department drop-off bays are located at the main ambulance pavilion.</p>
             </Box>
 

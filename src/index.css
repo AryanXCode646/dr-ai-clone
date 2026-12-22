@@ -12,6 +12,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: hidden;
 }
 
 body {
@@ -20,6 +21,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   background-color: #f8fafc;
   color: #0f172a;
+  overflow-x: hidden;
   transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1), color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -147,4 +149,34 @@ body.dark {
 
 .animate-float {
   animation: float-slow 4s ease-in-out infinite;
+}
+
+/* Respect user reduced-motion preference (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* WCAG 2.2 AA Contrast Hardening (Light Mode Semantic Tokens) */
+html:not(.dark) .text-gray-400 {
+  color: #475569 !important; /* slate-600: >=6.8:1 on light tints & white */
+}
+html:not(.dark) .text-gray-200 {
+  color: #64748b !important; /* slate-500: 4.76:1 on white (large decorative numerals) */
+}
+html:not(.dark) .text-emerald-600,
+html:not(.dark) .text-emerald-500 {
+  color: #065f46 !important; /* emerald-800: >=6.0:1 on white & light emerald tints */
+}
+html:not(.dark) .text-cyan-600 {
+  color: #0e7490 !important; /* cyan-700: >=5.0:1 on white & cyan-50 */
+}
+html:not(.dark) .text-amber-600 {
+  color: #b45309 !important; /* amber-700: >=4.87:1 on white & amber-50 */
 }

@@ -32,6 +32,7 @@ import { EmergencyModal } from '../components/EmergencyModal';
 import { BookingModal } from '../components/BookingModal';
 import { chatService } from '../services/chatService';
 import { hasEmergencyKeywords } from '../utils/sanitize';
+import { emergencyConfig } from '../config/emergency';
 
 interface SpecialistPersona {
   id: string;
@@ -94,7 +95,8 @@ const SPECIALIST_PERSONAS: SpecialistPersona[] = [
 interface DiagnosticCard {
   primaryImpression: string;
   confidence: number | null;
-  urgency: 'Low' | 'Moderate' | 'High' | 'Emergency';
+  urgency: 'Low' | 'Moderate' | 'High' | 'Emergency' | 'Unassessed';
+  assessmentStatus?: 'assessed' | 'unassessed';
   differential: Array<{ condition: string; probability: string }>;
   recommendations: string[];
   otcSuggestions: string[];
@@ -389,8 +391,8 @@ export const Chat: React.FC = () => {
 
       const serverError = err?.response?.data?.message;
       const errorText = emergencyDetected
-        ? '⚠️ EMERGENCY SAFETY NOTICE: The clinical AI service is currently unavailable, and your message contains potential emergency symptoms. Call 911 (US), 112 (EU), or 999 (UK) or go to the nearest Emergency Department immediately.'
-        : `⚠️ Clinical AI Service Unavailable: ${serverError || 'Unable to reach the clinical triage service.'} No medical assessment or urgency rating was generated. If you are experiencing severe, worsening, or emergency symptoms, call 911 or seek immediate in-person medical care.`;
+        ? `⚠️ EMERGENCY SAFETY NOTICE: The clinical AI service is currently unavailable, and your message contains potential emergency symptoms. ${emergencyConfig.instruction}`
+        : `⚠️ Clinical AI Service Unavailable: ${serverError || 'Unable to reach the clinical triage service.'} No medical assessment or urgency rating was generated. If you are experiencing severe, worsening, or emergency symptoms, ${emergencyConfig.instruction.charAt(0).toLowerCase()}${emergencyConfig.instruction.slice(1)}`;
 
       const aiResponse: Message = {
         id: 'msg-' + (Date.now() + 1),
@@ -490,7 +492,7 @@ export const Chat: React.FC = () => {
               <Chip
                 label="AI Triage Prototype"
                 size="small"
-                sx={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#10B981', fontWeight: 800, fontSize: '10px' }}
+                sx={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#065F46', fontWeight: 800, fontSize: '10px' }}
               />
             </Box>
             <Typography variant="caption" className="text-gray-400 font-medium">
@@ -512,7 +514,7 @@ export const Chat: React.FC = () => {
               key={s.num}
               className={`px-2.5 py-1 rounded-xl transition-all whitespace-nowrap ${
                 interview.stage >= s.num
-                  ? 'bg-emerald-500 text-white shadow-sm'
+                  ? 'bg-emerald-700 text-white shadow-sm'
                   : 'text-gray-400 dark:text-gray-500'
               }`}
             >
@@ -563,7 +565,12 @@ export const Chat: React.FC = () => {
                   <Box className="flex justify-between items-center mt-2 text-[10px] opacity-70">
                     <span>{msg.timestamp}</span>
                     {msg.sender === 'ai' && (
-                      <IconButton size="small" onClick={() => speakText(msg.text)} sx={{ color: 'inherit', p: 0.5 }}>
+                      <IconButton
+                        size="small"
+                        aria-label={isSpeaking ? 'Stop reading message aloud' : 'Read message aloud'}
+                        onClick={() => speakText(msg.text)}
+                        sx={{ color: 'inherit', p: 0.5 }}
+                      >
                         {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                       </IconButton>
                     )}
@@ -584,16 +591,30 @@ export const Chat: React.FC = () => {
                       </Box>
                       <Box className="flex gap-2">
                         <Chip
-                          label="Simulated Consideration"
+                          label={msg.diagnosticCard.urgency === 'Unassessed' ? 'Unassessed' : 'Simulated Consideration'}
                           size="small"
-                          sx={{ bgcolor: 'rgba(16,185,129,0.2)', color: '#10B981', fontWeight: 800 }}
+                          sx={{
+                            bgcolor: msg.diagnosticCard.urgency === 'Unassessed' ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)',
+                            color: msg.diagnosticCard.urgency === 'Unassessed' ? '#FBBF24' : '#10B981',
+                            fontWeight: 800,
+                          }}
                         />
                         <Chip
                           label={`Urgency: ${msg.diagnosticCard.urgency}`}
                           size="small"
                           sx={{
-                            bgcolor: msg.diagnosticCard.urgency === 'Emergency' ? 'rgba(239,68,68,0.25)' : 'rgba(6,182,212,0.25)',
-                            color: msg.diagnosticCard.urgency === 'Emergency' ? '#F87171' : '#22D3EE',
+                            bgcolor:
+                              msg.diagnosticCard.urgency === 'Emergency'
+                                ? 'rgba(239,68,68,0.25)'
+                                : msg.diagnosticCard.urgency === 'Unassessed'
+                                ? 'rgba(245,158,11,0.25)'
+                                : 'rgba(6,182,212,0.25)',
+                            color:
+                              msg.diagnosticCard.urgency === 'Emergency'
+                                ? '#F87171'
+                                : msg.diagnosticCard.urgency === 'Unassessed'
+                                ? '#FBBF24'
+                                : '#22D3EE',
                             fontWeight: 800,
                           }}
                         />
@@ -741,6 +762,7 @@ export const Chat: React.FC = () => {
             <input
               type="file"
               accept="image/*"
+              aria-label="Upload medical image file"
               ref={fileInputRef}
               onChange={handleImageUpload}
               style={{ display: 'none' }}
@@ -748,6 +770,7 @@ export const Chat: React.FC = () => {
 
             <Tooltip title="Upload medical photo or skin lesion for inspection">
               <IconButton
+                aria-label="Upload medical photo for clinician review"
                 onClick={() => fileInputRef.current?.click()}
                 sx={{
                   backgroundColor: uploadedImage ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
@@ -760,6 +783,7 @@ export const Chat: React.FC = () => {
 
             <Tooltip title={isListening ? 'Stop microphone' : 'Speak symptoms'}>
               <IconButton
+                aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
                 onClick={toggleSpeechRecognition}
                 sx={{
                   backgroundColor: isListening ? 'rgba(239, 68, 68, 0.2)' : 'transparent',
@@ -774,6 +798,7 @@ export const Chat: React.FC = () => {
               fullWidth
               size="small"
               placeholder="Type your symptom, response, or question here..."
+              inputProps={{ 'aria-label': 'Symptom or health question message' }}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               sx={{
@@ -787,6 +812,7 @@ export const Chat: React.FC = () => {
             <Button
               type="submit"
               variant="contained"
+              aria-label="Send message"
               disabled={!input.trim() && !uploadedImage}
               sx={{
                 background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',

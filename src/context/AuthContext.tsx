@@ -20,7 +20,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // Explicit configuration for Demo Mode (strictly disabled in production builds)
 const IS_DEMO_MODE_ENABLED =
-  process.env.NODE_ENV !== 'production' && process.env.REACT_APP_DEMO_MODE === 'true';
+  import.meta.env.MODE !== 'production' && import.meta.env.VITE_DEMO_MODE === 'true';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -95,11 +95,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = useCallback(() => {
-    authService.logout();
+    const activeToken = localStorage.getItem('dr_ai_token') || token;
     localStorage.removeItem('dr_ai_token');
     setUser(null);
     setToken(null);
-  }, []);
+    // Fire server-side revocation with captured token so localStorage clear never races it
+    void authService.logout(activeToken);
+  }, [token]);
 
   const updateProfile = async (updates: Partial<UserProfile>): Promise<boolean> => {
     try {

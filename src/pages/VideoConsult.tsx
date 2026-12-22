@@ -230,7 +230,7 @@ export const VideoConsult: React.FC = () => {
               <Chip
                 label={`Call Time: ${formatTime(callDuration)}`}
                 size="small"
-                sx={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#059669', fontWeight: 700 }}
+                sx={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#065F46', fontWeight: 700 }}
               />
             </Box>
 
@@ -325,6 +325,7 @@ export const VideoConsult: React.FC = () => {
               <Box className="mt-4 p-3 rounded-2xl glass-card flex items-center justify-center gap-3 border border-gray-200 dark:border-gray-800">
                 <Tooltip title={isMicOn ? 'Mute Microphone' : 'Unmute Microphone'}>
                   <IconButton
+                    aria-label={isMicOn ? 'Mute microphone' : 'Unmute microphone'}
                     onClick={toggleMic}
                     sx={{
                       backgroundColor: isMicOn ? '#10B981' : '#EF4444',
@@ -339,6 +340,7 @@ export const VideoConsult: React.FC = () => {
 
                 <Tooltip title={isVideoOn ? 'Turn Camera Off' : 'Turn Camera On'}>
                   <IconButton
+                    aria-label={isVideoOn ? 'Turn camera off' : 'Turn camera on'}
                     onClick={toggleVideo}
                     sx={{
                       backgroundColor: isVideoOn ? '#10B981' : '#EF4444',
@@ -353,6 +355,7 @@ export const VideoConsult: React.FC = () => {
 
                 <Tooltip title="Toggle In-Call Chat">
                   <IconButton
+                    aria-label="Toggle in-call chat"
                     onClick={() => setInCallTab(inCallTab === 'chat' ? 'none' : 'chat')}
                     sx={{
                       backgroundColor: inCallTab === 'chat' ? '#06B6D4' : 'rgba(156, 163, 175, 0.2)',
@@ -366,6 +369,7 @@ export const VideoConsult: React.FC = () => {
 
                 <Tooltip title="View Live Clinical Prescription Pad">
                   <IconButton
+                    aria-label="View live clinical prescription pad"
                     onClick={() => setInCallTab(inCallTab === 'notes' ? 'none' : 'notes')}
                     sx={{
                       backgroundColor: inCallTab === 'notes' ? '#8B5CF6' : 'rgba(156, 163, 175, 0.2)',
@@ -524,6 +528,7 @@ export const VideoConsult: React.FC = () => {
                   <Search className="w-5 h-5 text-gray-400 ml-2" />
                   <input
                     type="text"
+                    aria-label="Search doctor by name, specialty, or condition"
                     placeholder="Search doctor by name, specialty, or condition..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -571,6 +576,7 @@ export const VideoConsult: React.FC = () => {
                     Max Fee: ${maxFee}
                   </Typography>
                   <Slider
+                    aria-label="Maximum consultation fee"
                     value={maxFee}
                     min={40}
                     max={150}
@@ -610,7 +616,7 @@ export const VideoConsult: React.FC = () => {
                                 doctor.availability === 'Available Now'
                                   ? 'rgba(16, 185, 129, 0.15)'
                                   : 'rgba(6, 182, 212, 0.15)',
-                              color: doctor.availability === 'Available Now' ? '#059669' : '#0891B2',
+                              color: doctor.availability === 'Available Now' ? '#065F46' : '#0E7490',
                               fontWeight: 700,
                               fontSize: '0.7rem',
                             }}

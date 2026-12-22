@@ -143,7 +143,7 @@ export const Profile: React.FC = () => {
                 <Chip
                   label={user?.role === 'doctor' ? 'Verified Physician' : 'Patient ID: DR-84920'}
                   size="small"
-                  sx={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#059669', fontWeight: 700 }}
+                  sx={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#065F46', fontWeight: 700 }}
                 />
               </Box>
               <Typography variant="body2" className="text-gray-500 dark:text-gray-400">
@@ -298,7 +298,7 @@ export const Profile: React.FC = () => {
                           <Chip
                             label="Upcoming"
                             size="small"
-                            sx={{ backgroundColor: '#10B981', color: 'white', fontWeight: 'bold' }}
+                            sx={{ backgroundColor: '#047857', color: 'white', fontWeight: 'bold' }}
                           />
                         </Box>
                         <Typography variant="caption" className="text-emerald-600 font-semibold block">
@@ -453,7 +453,7 @@ export const Profile: React.FC = () => {
                         </Typography>
                       </Box>
                     </Box>
-                    <Chip label="Active" size="small" sx={{ backgroundColor: '#10B981', color: 'white', fontWeight: 700 }} />
+                    <Chip label="Active" size="small" sx={{ backgroundColor: '#047857', color: 'white', fontWeight: 700 }} />
                   </Box>
 
                   <Box className="space-y-1 text-xs text-gray-600 dark:text-gray-300 p-3 rounded-xl bg-gray-50 dark:bg-gray-800/40">

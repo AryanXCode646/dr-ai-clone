@@ -20,6 +20,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { emergencyConfig } from '../config/emergency';
 
 interface EmergencyModalProps {
   open: boolean;
@@ -37,36 +38,10 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
   const navigate = useNavigate();
   const activeSymptom = symptom || detectedSymptom;
 
-  const emergencyContacts = [
-    {
-      title: 'Emergency Medical Services',
-      number: '911',
-      sub: 'USA / Canada / International dispatch',
-      color: 'from-red-600 to-rose-600',
-      action: 'tel:911',
-    },
-    {
-      title: 'European Emergency Hotline',
-      number: '112',
-      sub: 'All EU countries & Mobile standard',
-      color: 'from-red-600 to-amber-600',
-      action: 'tel:112',
-    },
-    {
-      title: 'National Poison Control',
-      number: '1-800-222-1222',
-      sub: '24/7 Free Expert Toxicologist Advice',
-      color: 'from-amber-600 to-orange-600',
-      action: 'tel:18002221222',
-    },
-    {
-      title: 'Suicide & Crisis Lifeline',
-      number: '988',
-      sub: 'Free & Confidential Emotional Support',
-      color: 'from-indigo-600 to-blue-600',
-      action: 'tel:988',
-    },
-  ];
+  const emergencyContacts = emergencyConfig.hotlines.map((h) => ({
+    ...h,
+    color: 'from-red-600 to-rose-600',
+  }));
 
   const handleHospitalNavigate = () => {
     onClose();
@@ -124,49 +99,59 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
 
       <DialogContent sx={{ p: 4 }}>
         <Typography variant="subtitle1" className="font-bold text-gray-900 dark:text-gray-100 mb-3">
-          Immediate One-Click Emergency Hotlines:
+          {emergencyContacts.length > 0
+            ? `Immediate Emergency Guidance (${emergencyConfig.regionLabel}):`
+            : 'Immediate Emergency Guidance:'}
         </Typography>
 
-        <Grid container spacing={2} className="mb-6">
-          {emergencyContacts.map((contact, idx) => (
-            <Grid item xs={12} sm={6} key={idx}>
-              <Card
-                className="hover:shadow-md transition-all duration-200 border border-gray-200 dark:border-gray-800"
-                sx={{ borderRadius: 3 }}
-              >
-                <CardContent className="p-4">
-                  <Box className="flex items-start justify-between">
-                    <Box>
-                      <Typography variant="subtitle2" className="font-semibold text-gray-800 dark:text-gray-200">
-                        {contact.title}
-                      </Typography>
-                      <Typography variant="caption" className="text-gray-500 dark:text-gray-400 block mb-2">
-                        {contact.sub}
-                      </Typography>
-                      <Typography variant="h5" className="font-black text-red-600 dark:text-red-400">
-                        {contact.number}
-                      </Typography>
+        {emergencyContacts.length > 0 ? (
+          <Grid container spacing={2} className="mb-6">
+            {emergencyContacts.map((contact, idx) => (
+              <Grid item xs={12} sm={emergencyContacts.length === 1 ? 12 : 6} key={idx}>
+                <Card
+                  className="hover:shadow-md transition-all duration-200 border border-gray-200 dark:border-gray-800"
+                  sx={{ borderRadius: 3 }}
+                >
+                  <CardContent className="p-4">
+                    <Box className="flex items-start justify-between">
+                      <Box>
+                        <Typography variant="subtitle2" className="font-semibold text-gray-800 dark:text-gray-200">
+                          {contact.title}
+                        </Typography>
+                        <Typography variant="caption" className="text-gray-500 dark:text-gray-400 block mb-2">
+                          {contact.sub}
+                        </Typography>
+                        <Typography variant="h5" className="font-black text-red-600 dark:text-red-400">
+                          {contact.number}
+                        </Typography>
+                      </Box>
+                      <Button
+                        variant="contained"
+                        href={contact.action}
+                        startIcon={<PhoneCall className="w-4 h-4" />}
+                        sx={{
+                          backgroundColor: '#DC2626',
+                          '&:hover': { backgroundColor: '#B91C1C' },
+                          borderRadius: 2,
+                          py: 1,
+                          px: 2,
+                        }}
+                      >
+                        Call Now
+                      </Button>
                     </Box>
-                    <Button
-                      variant="contained"
-                      href={contact.action}
-                      startIcon={<PhoneCall className="w-4 h-4" />}
-                      sx={{
-                        backgroundColor: '#DC2626',
-                        '&:hover': { backgroundColor: '#B91C1C' },
-                        borderRadius: 2,
-                        py: 1,
-                        px: 2,
-                      }}
-                    >
-                      Call Now
-                    </Button>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
+                  </CardContent>
+                </Card>
+              </Grid>
+            ))}
+          </Grid>
+        ) : (
+          <Box className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 mb-6">
+            <Typography variant="body1" className="font-bold text-red-900 dark:text-red-200">
+              {emergencyConfig.instruction}
+            </Typography>
+          </Box>
+        )}
 
         {/* Warning Signs Checklist */}
         <Box className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 mb-6">

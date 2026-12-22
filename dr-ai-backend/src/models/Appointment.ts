@@ -14,12 +14,14 @@ export interface IAppointment extends Document {
   patientName: string;
   patientEmail: string;
   doctorId: string; // References Doctor id
+  doctorAccountId?: Types.ObjectId; // Immutable reference to authenticated doctor User account
   doctorName: string;
   doctorSpecialty: string;
   doctorImage?: string;
   doctorFee?: number;
   scheduledStart: Date;
   scheduledEnd: Date;
+  slotBuckets: number[];
   dateStr: string; // E.g. "2026-09-15" or "Today"
   timeStr: string; // E.g. "2:30 PM"
   type: AppointmentType;
@@ -70,6 +72,12 @@ const appointmentSchema = new Schema<IAppointment>(
       required: true,
       index: true,
     },
+    doctorAccountId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+      sparse: true,
+    },
     doctorName: {
       type: String,
       required: true,
@@ -95,6 +103,11 @@ const appointmentSchema = new Schema<IAppointment>(
     scheduledEnd: {
       type: Date,
       required: true,
+    },
+    slotBuckets: {
+      type: [Number],
+      required: true,
+      default: [],
     },
     dateStr: {
       type: String,
@@ -153,6 +166,24 @@ const appointmentSchema = new Schema<IAppointment>(
   }
 );
 
+// Quantize [scheduledStart, scheduledEnd) into 1-minute epoch buckets so MongoDB
+// multikey unique indexes atomically prevent any overlapping active bookings.
+export function computeSlotBuckets(start: Date, end: Date): number[] {
+  const startMin = Math.floor(start.getTime() / 60000);
+  const endMin = Math.ceil(end.getTime() / 60000);
+  const buckets: number[] = [];
+  for (let m = startMin; m < endMin; m++) {
+    buckets.push(m);
+  }
+  return buckets;
+}
+
+appointmentSchema.pre('validate', function () {
+  if (this.scheduledStart && this.scheduledEnd) {
+    this.slotBuckets = computeSlotBuckets(this.scheduledStart, this.scheduledEnd);
+  }
+});
+
 // Method to validate legal state transitions
 appointmentSchema.methods.canTransitionTo = function (nextStatus: AppointmentStatus): boolean {
   const currentStatus = this.status as AppointmentStatus;
@@ -160,10 +191,21 @@ appointmentSchema.methods.canTransitionTo = function (nextStatus: AppointmentSta
   return allowed.includes(nextStatus);
 };
 
-// Compound unique index ensuring no two active appointments exist for the same doctor at the same start time.
-// Cancelled or completed appointments release the slot for rebooking.
+// Compound partial unique indexes ensuring no two active overlapping appointments
+// can exist for the same doctor or the same patient (atomic storage-engine enforcement).
+// Cancelled or completed appointments automatically release their slot buckets.
 appointmentSchema.index(
-  { doctorId: 1, scheduledStart: 1 },
+  { doctorId: 1, slotBuckets: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: ['scheduled', 'confirmed', 'in_progress'] },
+    },
+  }
+);
+
+appointmentSchema.index(
+  { patient: 1, slotBuckets: 1 },
   {
     unique: true,
     partialFilterExpression: {

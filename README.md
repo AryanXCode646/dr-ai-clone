@@ -191,8 +191,8 @@ cp dr-ai-backend/.env.example dr-ai-backend/.env
 
 Key environment variables:
 - **Frontend** (`.env`):
-  - `REACT_APP_API_URL`: Backend API base URL (default: `http://localhost:5000/api`)
-  - `REACT_APP_DEMO_MODE`: Enables quick-login evaluator accounts (default: `true`)
+  - `VITE_API_URL`: Backend API base URL (default: `http://localhost:5000/api`)
+  - `VITE_DEMO_MODE`: Enables quick-login evaluator accounts in non-production builds (default: `true`)
 - **Backend** (`dr-ai-backend/.env`):
   - `PORT`: HTTP server port (default: `5000`)
   - `NODE_ENV`: `development` | `production` | `test`

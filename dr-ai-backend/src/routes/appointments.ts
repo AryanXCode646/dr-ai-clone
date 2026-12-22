@@ -126,7 +126,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response, next: Next
     if (userRole === 'patient') {
       filter.patient = userId;
     } else if (userRole === 'doctor') {
-      filter.$or = [{ doctorId: userId }, { doctorName: req.user!.name }];
+      filter.doctorAccountId = userId;
     }
 
     const appointments = await Appointment.find(filter)
@@ -181,7 +181,7 @@ router.post(
       const { scheduledStart, scheduledEnd } = parseScheduledDateTime(date, time);
 
       // 4. Overlap check for doctor and patient
-      const activeStatuses = ['scheduled', 'confirmed', 'in_progress'];
+      const activeStatuses: AppointmentStatus[] = ['scheduled', 'confirmed', 'in_progress'];
       const conflictingDoctorApt = await Appointment.findOne({
         doctorId: doctor.id,
         status: { $in: activeStatuses },
@@ -211,12 +211,15 @@ router.post(
       // 5. Generate secure meeting room identifier
       const meetingRoomId = `room-${crypto.randomBytes(8).toString('hex')}`;
 
-      // 6. Create persisted appointment (compound partial unique index guards exact-slot races)
+      // 6. Atomically persist appointment.
+      // Compound partial unique indexes on (doctorId, slotBuckets) and (patient, slotBuckets)
+      // enforce overlap-free reservations at the MongoDB storage-engine level without TOCTOU races.
       const appointment = new Appointment({
         patient: patient._id,
         patientName: patient.name,
         patientEmail: patient.email,
         doctorId: doctor.id,
+        doctorAccountId: doctor.userId || undefined,
         doctorName: doctor.name,
         doctorSpecialty: doctor.specialty,
         doctorImage: doctor.image,
@@ -233,57 +236,15 @@ router.post(
 
       await appointment.save();
 
-      // 7. Deterministic post-write overlap verification for non-identical overlapping slots.
-      // Tie-breaks by (createdAt, _id) so exactly one concurrent request wins and losers roll back cleanly.
-      const isEarlierThanSelf = (other: { createdAt: Date; _id: unknown }): boolean => {
-        const otherMs = other.createdAt.getTime();
-        const selfMs = appointment.createdAt.getTime();
-        if (otherMs !== selfMs) return otherMs < selfMs;
-        return String(other._id) < String(appointment._id);
-      };
-
-      const doctorRaceOverlap = await Appointment.findOne({
-        _id: { $ne: appointment._id },
-        doctorId: doctor.id,
-        status: { $in: activeStatuses },
-        scheduledStart: { $lt: scheduledEnd },
-        scheduledEnd: { $gt: scheduledStart },
-      })
-        .sort({ createdAt: 1, _id: 1 })
-        .select('_id createdAt')
-        .lean();
-
-      if (doctorRaceOverlap && isEarlierThanSelf(doctorRaceOverlap)) {
-        await Appointment.deleteOne({ _id: appointment._id });
-        throw new ConflictError(
-          `Doctor ${doctor.name} already has a confirmed booking overlapping ${time} on ${date}. Please select another time slot.`
-        );
-      }
-
-      const patientRaceOverlap = await Appointment.findOne({
-        _id: { $ne: appointment._id },
-        patient: patient._id,
-        status: { $in: activeStatuses },
-        scheduledStart: { $lt: scheduledEnd },
-        scheduledEnd: { $gt: scheduledStart },
-      })
-        .sort({ createdAt: 1, _id: 1 })
-        .select('_id createdAt')
-        .lean();
-
-      if (patientRaceOverlap && isEarlierThanSelf(patientRaceOverlap)) {
-        await Appointment.deleteOne({ _id: appointment._id });
-        throw new ConflictError(
-          'You already have an active appointment overlapping this time slot.'
-        );
-      }
-
       res.status(201).json(appointment);
     } catch (error: any) {
       if (error.code === 11000) {
+        const isPatientConflict = Boolean(error.keyPattern && error.keyPattern.patient);
         return next(
           new ConflictError(
-            'Doctor already has a confirmed booking at the requested date and time slot. Please select another time slot.'
+            isPatientConflict
+              ? 'You already have an active appointment overlapping this time slot.'
+              : 'Doctor already has a confirmed booking overlapping the requested date and time slot. Please select another time slot.'
           )
         );
       }
@@ -306,7 +267,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: N
     const isPatient = appointment.patient.toString() === req.user!.userId;
     const isAssignedDoctor =
       req.user!.role === 'doctor' &&
-      (appointment.doctorId === req.user!.userId || appointment.doctorName === req.user!.name);
+      appointment.doctorAccountId?.toString() === req.user!.userId;
     const isAdmin = req.user!.role === 'admin';
 
     if (!isPatient && !isAssignedDoctor && !isAdmin) {
@@ -333,7 +294,7 @@ router.post('/:id/cancel', authenticate, async (req: AuthRequest, res: Response,
     const isPatient = appointment.patient.toString() === req.user!.userId;
     const isAssignedDoctor =
       req.user!.role === 'doctor' &&
-      (appointment.doctorId === req.user!.userId || appointment.doctorName === req.user!.name);
+      appointment.doctorAccountId?.toString() === req.user!.userId;
     const isAdmin = req.user!.role === 'admin';
 
     if (!isPatient && !isAssignedDoctor && !isAdmin) {
@@ -392,7 +353,7 @@ router.post(
       }
 
       const isAssignedDoctor =
-        appointment.doctorId === req.user!.userId || appointment.doctorName === req.user!.name;
+        appointment.doctorAccountId?.toString() === req.user!.userId;
       const isAdmin = req.user!.role === 'admin';
 
       if (!isAssignedDoctor && !isAdmin) {

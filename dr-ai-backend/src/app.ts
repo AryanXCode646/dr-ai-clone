@@ -18,6 +18,7 @@ import { requestLogger } from './middleware/observability';
 import { noSqlInjectionSanitizer } from './middleware/sanitize';
 import { NotFoundError, ServiceUnavailableError } from './errors/AppError';
 import { config } from './config/env';
+import { getEmergencyConfig } from './config/emergency';
 
 export const app = express();
 
@@ -92,6 +93,7 @@ app.get('/api/health', (req: Request, res: Response) => {
     version: '2.0.0',
     environment: config.NODE_ENV,
     demoMode: config.DEMO_MODE,
+    emergencyRegion: getEmergencyConfig().regionCode,
     database: dbState,
   });
 });

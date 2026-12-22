@@ -21,6 +21,7 @@ import {
   Send,
   AlertCircle,
 } from 'lucide-react';
+import { emergencyConfig } from '../config/emergency';
 
 export const Footer: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -183,6 +184,7 @@ export const Footer: React.FC = () => {
               <Button
                 type="submit"
                 variant="contained"
+                aria-label="Subscribe to newsletter"
                 sx={{
                   background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
                   borderRadius: 2,
@@ -200,14 +202,14 @@ export const Footer: React.FC = () => {
         <Box className="p-4 rounded-2xl bg-slate-800/50 border border-slate-800 flex items-start gap-3 mb-8">
           <AlertCircle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
           <Typography variant="caption" className="text-slate-400 leading-relaxed">
-            <strong>Medical Disclaimer:</strong> Dr.AI provides AI-assisted clinical information and telemedicine access for general healthcare education and triage. In the event of a medical emergency (e.g. chest pain, stroke symptoms, respiratory distress), call <strong>911 / 112</strong> or proceed directly to the nearest hospital Emergency Room immediately.
+            <strong>Medical Disclaimer:</strong> Dr.AI provides AI-assisted clinical information and telemedicine access for general healthcare education and triage. In the event of a medical emergency (e.g. chest pain, stroke symptoms, respiratory distress), {emergencyConfig.primaryNumber ? <>call <strong>{emergencyConfig.primaryNumber}</strong> or proceed directly to the nearest hospital Emergency Room immediately.</> : <>{emergencyConfig.instruction}</>}
           </Typography>
         </Box>
 
         <Divider sx={{ borderColor: 'rgba(51, 65, 85, 0.6)', mb: 4 }} />
 
         {/* Bottom Copyright */}
-        <Box className="flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-500">
+        <Box className="flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-400">
           <Typography variant="caption">
             &copy; {new Date().getFullYear()} Dr.AI Healthcare Systems Inc. All rights reserved.
           </Typography>

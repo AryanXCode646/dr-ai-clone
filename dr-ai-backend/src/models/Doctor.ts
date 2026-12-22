@@ -1,9 +1,10 @@
-import mongoose, { Document, Model, Schema } from 'mongoose';
+import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 
 export type VerificationStatus = 'verified' | 'pending_verification' | 'demo_provider';
 
 export interface IDoctor extends Document {
   id: string; // Public string identifier e.g. doc-1
+  userId?: Types.ObjectId; // Immutable link to authenticated User account (role: 'doctor')
   name: string;
   specialty: string;
   title: string;
@@ -35,6 +36,12 @@ const doctorSchema = new Schema<IDoctor>(
       required: true,
       unique: true,
       index: true,
+    },
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+      sparse: true,
     },
     name: {
       type: String,

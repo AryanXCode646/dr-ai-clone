@@ -20,20 +20,28 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: 20
+        node-version: 26
         cache: 'npm'
 
     - name: Install Frontend Dependencies
       run: npm ci --legacy-peer-deps
 
+    - name: Audit Frontend Production Dependencies
+      run: npm audit --omit=dev
+
     - name: Run Frontend Test Suite & Security Matrix
-      run: npm test -- --watchAll=false
+      run: npm test
 
     - name: Build Production Frontend Bundle
+      env:
+        VITE_EMERGENCY_REGION: IN
       run: npm run build
 
     - name: Install Backend Dependencies
       run: npm --prefix dr-ai-backend ci --legacy-peer-deps
+
+    - name: Audit Backend Production Dependencies
+      run: npm --prefix dr-ai-backend audit --omit=dev
 
     - name: Build Backend TypeScript
       run: npm run build:backend
@@ -43,6 +51,15 @@ jobs:
 
     - name: Run Synthetic AI Safety Evaluation Harness
       run: npm run evaluate:ai
+
+    - name: Install Playwright Chromium (Headless E2E)
+      run: npx playwright install chromium --with-deps
+
+    - name: Run Browser E2E & Accessibility Suite
+      env:
+        EMERGENCY_REGION: IN
+        VITE_EMERGENCY_REGION: IN
+      run: npx playwright test
 
     - name: Verify Backend Production-Only Dependency Installation
       run: |

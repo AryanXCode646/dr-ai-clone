@@ -255,7 +255,7 @@ router.put('/profile', authenticate, async (req: AuthRequest, res: Response, nex
     }
 
     const updatedUser = await User.findByIdAndUpdate(req.user!.userId, updates, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     });
 
@@ -374,6 +374,33 @@ router.post('/reset-password', passwordResetLimiter, async (req: Request, res: R
 
     res.json({
       message: 'Password successfully updated. You may now log in with your new credentials.',
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * Logout current user and revoke all previously issued JWTs server-side
+ * by atomically incrementing user.tokenVersion.
+ * NOTE: Because revocation uses tokenVersion (bounded per-user integer),
+ * logging out invalidates ALL active sessions for this user account.
+ */
+router.post('/logout', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const updated = await User.findByIdAndUpdate(
+      req.user!.userId,
+      { $inc: { tokenVersion: 1 } },
+      { returnDocument: 'after' }
+    ).select('_id tokenVersion');
+
+    if (!updated) {
+      throw new NotFoundError('User account not found.');
+    }
+
+    res.json({
+      message: 'Logged out successfully. All active sessions for this account have been revoked.',
+      sessionsRevoked: true,
     });
   } catch (error) {
     next(error);

@@ -47,36 +47,35 @@ describe('Clinical AI Safety & Emergency Triage Suite', () => {
 
   test('rejects malformed provider output and falls back to demo', async () => {
     clinicalService.setOpenAIClient({
-      beta: {
-        chat: {
-          completions: {
-            parse: jest.fn().mockResolvedValue({
-              choices: [{
-                message: { parsed: { possibleConditions: [{ name: 'X', description: 'Y', urgency: 'Low' }], redFlags: [], recommendedNextStep: 'Do X', urgency: 'Low' } },
-              }],
-            }),
-          },
+      chat: {
+        completions: {
+          parse: jest.fn().mockResolvedValue({
+            choices: [{
+              message: { parsed: { possibleConditions: [{ name: 'X', description: 'Y', urgency: 'Low' }], redFlags: [], recommendedNextStep: 'Do X', urgency: 'Low' } },
+            }],
+          }),
         },
       },
     } as any);
 
     const res = await request(app).post('/api/chat/message').send({ message: 'test symptom' });
     expect(res.status).toBe(200);
-    expect(res.body.provenance).toBe('simulated_fallback');
+    expect(res.body.provenance).toBe('unavailable');
+    expect(res.body.assessmentStatus).toBe('unassessed');
+    expect(res.body.urgency).toBe('Unassessed');
+    expect(res.body.possibleConditions).toEqual([]);
     expect(res.body.isEmergency).toBe(false);
   });
 
   test('provider returns Emergency urgency and server routes correctly', async () => {
     clinicalService.setOpenAIClient({
-      beta: {
-        chat: {
-          completions: {
-            parse: jest.fn().mockResolvedValue({
-              choices: [{
-                message: { parsed: { summary: 's', possibleConditions: [{ name: 'E', description: 'd', urgency: 'Emergency' }], redFlags: [], recommendedNextStep: 'r', urgency: 'Emergency' } },
-              }],
-            }),
-          },
+      chat: {
+        completions: {
+          parse: jest.fn().mockResolvedValue({
+            choices: [{
+              message: { parsed: { summary: 's', possibleConditions: [{ name: 'E', description: 'd', urgency: 'Emergency' }], redFlags: [], recommendedNextStep: 'r', urgency: 'Emergency' } },
+            }],
+          }),
         },
       },
     } as any);

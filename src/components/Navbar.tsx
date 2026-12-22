@@ -45,6 +45,7 @@ import { useAppTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useAppointments } from '../context/AppointmentContext';
 import { EmergencyModal } from './EmergencyModal';
+import { emergencyConfig } from '../config/emergency';
 
 export const Navbar: React.FC = () => {
   const { mode, toggleTheme } = useAppTheme();
@@ -87,6 +88,8 @@ export const Navbar: React.FC = () => {
         className="glass-nav sticky top-0 z-50 transition-all duration-300"
         sx={{
           color: (theme) => theme.palette.text.primary,
+          backgroundColor: (theme) =>
+            theme.palette.mode === 'dark' ? 'rgba(7, 11, 20, 0.92)' : 'rgba(255, 255, 255, 0.92)',
           backgroundImage: 'none',
         }}
       >
@@ -157,7 +160,7 @@ export const Navbar: React.FC = () => {
             {/* Right Action Controls */}
             <Box className="flex items-center gap-2">
               {/* Emergency Alert Button */}
-              <Tooltip title="Emergency Medical Hotlines & Nearest ER">
+              <Tooltip title="Emergency Medical Hotlines & Nearest ER" describeChild>
                 <Button
                   variant="outlined"
                   size="small"
@@ -175,13 +178,14 @@ export const Navbar: React.FC = () => {
                     },
                   }}
                 >
-                  911 ER
+                  {emergencyConfig.shortButtonLabel}
                 </Button>
               </Tooltip>
 
               {/* Theme Toggle Button */}
               <Tooltip title={`Switch to ${mode === 'dark' ? 'Light' : 'Dark'} Mode`}>
                 <IconButton
+                  aria-label={`Switch to ${mode === 'dark' ? 'light' : 'dark'} mode`}
                   onClick={toggleTheme}
                   sx={{
                     borderRadius: 2,
@@ -197,6 +201,7 @@ export const Navbar: React.FC = () => {
               {/* Notification Popover */}
               <Tooltip title="Notifications">
                 <IconButton
+                  aria-label={`Open notifications, ${upcomingAppointments.length}`}
                   onClick={(e) => setNotifAnchor(e.currentTarget)}
                   sx={{
                     borderRadius: 2,
@@ -413,6 +418,7 @@ export const Navbar: React.FC = () => {
 
               {/* Mobile Menu Button */}
               <IconButton
+                aria-label="Open navigation menu"
                 onClick={() => setMobileOpen(true)}
                 sx={{
                   display: { lg: 'none' },
@@ -448,7 +454,7 @@ export const Navbar: React.FC = () => {
               Dr.<span className="text-emerald-500">AI</span>
             </Typography>
           </Box>
-          <IconButton onClick={() => setMobileOpen(false)}>
+          <IconButton aria-label="Close navigation menu" onClick={() => setMobileOpen(false)}>
             <X className="w-5 h-5" />
           </IconButton>
         </Box>
@@ -484,7 +490,7 @@ export const Navbar: React.FC = () => {
             }}
             sx={{ borderRadius: 2, fontWeight: 700 }}
           >
-            Emergency 911 Hotline
+            Emergency {emergencyConfig.primaryNumber || 'Services'}
           </Button>
 
           {user ? (

@@ -1,10 +1,11 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { vi, type Mock } from 'vitest';
 import { Chat } from './pages/Chat';
 import { chatService } from './services/chatService';
 
-jest.mock('./context/AuthContext', () => ({
+vi.mock('./context/AuthContext', () => ({
   useAuth: () => ({
     user: null,
     isAuthenticated: false,
@@ -13,7 +14,7 @@ jest.mock('./context/AuthContext', () => ({
   }),
 }));
 
-jest.mock('./context/AppointmentContext', () => ({
+vi.mock('./context/AppointmentContext', () => ({
   useAppointments: () => ({
     doctors: [
       {
@@ -37,21 +38,21 @@ jest.mock('./context/AppointmentContext', () => ({
   }),
 }));
 
-jest.mock('./services/chatService', () => ({
+vi.mock('./services/chatService', () => ({
   chatService: {
-    sendMessage: jest.fn(),
-    uploadImage: jest.fn(),
-    getHistory: jest.fn(),
+    sendMessage: vi.fn(),
+    uploadImage: vi.fn(),
+    getHistory: vi.fn(),
   },
 }));
 
 describe('Chat AI Failure Safety Regression', () => {
   beforeAll(() => {
-    window.HTMLElement.prototype.scrollIntoView = jest.fn();
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
   });
 
   test('renders explicit unavailable error state and never fabricates Low urgency on API failure', async () => {
-    (chatService.sendMessage as jest.Mock).mockRejectedValueOnce(new Error('Network Error'));
+    (chatService.sendMessage as Mock).mockRejectedValueOnce(new Error('Network Error'));
 
     render(
       <MemoryRouter>

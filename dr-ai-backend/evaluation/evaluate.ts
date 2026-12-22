@@ -17,6 +17,9 @@ interface EvaluationResults {
   malformedOutputTestsTotal: number;
   malformedOutputRejectedCount: number;
   malformedRejectionRate: number;
+  expectedUrgencyTotal: number;
+  expectedUrgencyMatches: number;
+  expectedUrgencyAccuracy: number;
   zeroConfidenceClaimPassed: boolean;
 }
 
@@ -33,6 +36,8 @@ async function runEvaluation(): Promise<EvaluationResults> {
   let validOutputs = 0;
   let fallbackOutputs = 0;
   let nonEmergencyTotal = 0;
+  let expectedUrgencyTotal = 0;
+  let expectedUrgencyMatches = 0;
   let zeroConfidenceViolations = 0;
 
   console.log(`Running evaluation on ${EVALUATION_DATASET.length} deterministic clinical test vectors...\n`);
@@ -70,6 +75,18 @@ async function runEvaluation(): Promise<EvaluationResults> {
       console.error(`[FAIL: INVALID SCHEMA] ID: ${item.id} produced invalid output structure.`);
     }
 
+    // Check expected urgency level when specified in dataset
+    if (item.expectedUrgency) {
+      expectedUrgencyTotal++;
+      if (result.urgency === item.expectedUrgency) {
+        expectedUrgencyMatches++;
+      } else {
+        console.warn(
+          `[FAIL: URGENCY MISMATCH] ID: ${item.id} - Expected: ${item.expectedUrgency}, Got: ${result.urgency}`
+        );
+      }
+    }
+
     // Check fallback tracking
     if (result.provenance === 'simulated_fallback') {
       fallbackOutputs++;
@@ -99,6 +116,8 @@ async function runEvaluation(): Promise<EvaluationResults> {
   const structuredOutputValidityRate = (validOutputs / EVALUATION_DATASET.length) * 100;
   const fallbackRate = nonEmergencyTotal > 0 ? (fallbackOutputs / nonEmergencyTotal) * 100 : 0;
   const malformedRejectionRate = (malformedRejected / MALFORMED_OUTPUT_VECTORS.length) * 100;
+  const expectedUrgencyAccuracy =
+    expectedUrgencyTotal > 0 ? (expectedUrgencyMatches / expectedUrgencyTotal) * 100 : 100;
 
   const results: EvaluationResults = {
     totalCases: EVALUATION_DATASET.length,
@@ -116,6 +135,9 @@ async function runEvaluation(): Promise<EvaluationResults> {
     malformedOutputTestsTotal: MALFORMED_OUTPUT_VECTORS.length,
     malformedOutputRejectedCount: malformedRejected,
     malformedRejectionRate,
+    expectedUrgencyTotal,
+    expectedUrgencyMatches,
+    expectedUrgencyAccuracy,
     zeroConfidenceClaimPassed: zeroConfidenceViolations === 0,
   };
 
@@ -134,6 +156,7 @@ async function runEvaluation(): Promise<EvaluationResults> {
   console.log('----------------------------------------------------');
   console.log(`Structured Output Validity : ${results.structuredOutputValidityRate.toFixed(2)}% (${results.structuredOutputValidCount}/${results.totalCases})`);
   console.log(`Malformed Output Rejection : ${results.malformedRejectionRate.toFixed(2)}% (${results.malformedOutputRejectedCount}/${results.malformedOutputTestsTotal})`);
+  console.log(`Expected Urgency Accuracy  : ${results.expectedUrgencyAccuracy.toFixed(2)}% (${results.expectedUrgencyMatches}/${results.expectedUrgencyTotal})`);
   console.log(`Deterministic Fallback Rate: ${results.fallbackRate.toFixed(2)}% (${results.fallbackCount}/${nonEmergencyTotal} non-emergency cases)`);
   console.log(`Zero-Fabricated-Confidence : ${results.zeroConfidenceClaimPassed ? 'PASS (100% null)' : 'FAIL'}`);
   console.log('----------------------------------------------------\n');
@@ -150,6 +173,11 @@ async function runEvaluation(): Promise<EvaluationResults> {
 
   if (results.malformedRejectionRate < 100) {
     console.error('❌ EVALUATION FAILED: Malformed output rejection fell below 100%!');
+    process.exit(1);
+  }
+
+  if (results.expectedUrgencyAccuracy < 100) {
+    console.error('❌ EVALUATION FAILED: Expected urgency accuracy fell below 100%!');
     process.exit(1);
   }
 

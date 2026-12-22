@@ -3,11 +3,13 @@ import OpenAI from 'openai';
 import { z } from 'zod';
 import { zodResponseFormat } from 'openai/helpers/zod';
 import { config } from '../config/env';
+import { getEmergencyConfig } from '../config/emergency';
 import { ExternalServiceError, ServiceUnavailableError, ValidationError } from '../errors/AppError';
 
-export type UrgencyLevel = 'Low' | 'Moderate' | 'High' | 'Emergency';
+export type UrgencyLevel = 'Low' | 'Moderate' | 'High' | 'Emergency' | 'Unassessed';
+export type AssessmentStatus = 'assessed' | 'unassessed';
 
-const URGENCY_RANK: Record<UrgencyLevel, number> = {
+const URGENCY_RANK: Record<Exclude<UrgencyLevel, 'Unassessed'>, number> = {
   Low: 0,
   Moderate: 1,
   High: 2,
@@ -50,11 +52,12 @@ export interface StructuredClinicalAssessment {
   redFlags: string[];
   recommendedNextStep: string;
   urgency: UrgencyLevel;
+  assessmentStatus: AssessmentStatus;
   isEmergency: boolean;
   disclaimer: string;
   confidence: null; // always null – never a fabricated confidence score
   model: string;
-  provenance: 'llm_triage' | 'emergency_escalation' | 'simulated_fallback';
+  provenance: 'llm_triage' | 'emergency_escalation' | 'simulated_fallback' | 'unavailable';
   generatedAt: string;
   schemaVersion: string;
 }
@@ -141,25 +144,49 @@ export function validateStructuredOutput(obj: unknown): obj is ParsedClinicalRes
   return true;
 }
 
-const ServerAssessmentSchema = ClinicalResponseSchema.extend({
-  isEmergency: z.boolean(),
-  disclaimer: z.string().min(1),
-  confidence: z.null(),
-  model: z.string().min(1),
-  provenance: z.enum(['llm_triage', 'emergency_escalation', 'simulated_fallback']),
-  generatedAt: z.string().min(1),
-  schemaVersion: z.literal('1.0'),
-}).strict();
+const ServerAssessmentSchema = z
+  .object({
+    summary: z.string().min(1),
+    possibleConditions: z.array(
+      z.object({
+        name: z.string().min(1),
+        description: z.string().min(1),
+        urgency: z.enum(['Low', 'Moderate', 'High', 'Emergency']),
+      })
+    ),
+    redFlags: z.array(z.string()),
+    recommendedNextStep: z.string().min(1),
+    urgency: z.enum(['Low', 'Moderate', 'High', 'Emergency', 'Unassessed']),
+    assessmentStatus: z.enum(['assessed', 'unassessed']),
+    isEmergency: z.boolean(),
+    disclaimer: z.string().min(1),
+    confidence: z.null(),
+    model: z.string().min(1),
+    provenance: z.enum(['llm_triage', 'emergency_escalation', 'simulated_fallback', 'unavailable']),
+    generatedAt: z.string().min(1),
+    schemaVersion: z.literal('1.0'),
+  })
+  .strict();
 
 export function validateServerAssessment(obj: unknown): obj is StructuredClinicalAssessment {
   const result = ServerAssessmentSchema.safeParse(obj);
   if (!result.success) return false;
+  const data = result.data;
+  if (data.assessmentStatus === 'unassessed') {
+    return (
+      data.urgency === 'Unassessed' &&
+      data.possibleConditions.length === 0 &&
+      data.isEmergency === false &&
+      Boolean(data.summary.trim()) &&
+      Boolean(data.recommendedNextStep.trim())
+    );
+  }
   return validateStructuredOutput({
-    summary: result.data.summary,
-    possibleConditions: result.data.possibleConditions,
-    redFlags: result.data.redFlags,
-    recommendedNextStep: result.data.recommendedNextStep,
-    urgency: result.data.urgency,
+    summary: data.summary,
+    possibleConditions: data.possibleConditions,
+    redFlags: data.redFlags,
+    recommendedNextStep: data.recommendedNextStep,
+    urgency: data.urgency,
   });
 }
 
@@ -246,9 +273,9 @@ export class ClinicalConversationService {
           'Do not drive yourself to the emergency department',
           'Have someone remain with you while awaiting emergency services',
         ],
-        recommendedNextStep:
-          'Call 911 (US), 112 (Europe), 999 (UK) or proceed immediately to the nearest Emergency Department.',
+        recommendedNextStep: getEmergencyConfig().instruction,
         urgency: 'Emergency',
+        assessmentStatus: 'assessed',
         isEmergency: true,
         disclaimer: STANDARD_DISCLAIMER,
         confidence: null,
@@ -285,7 +312,7 @@ export class ClinicalConversationService {
         }
         messages.push({ role: 'user', content: sanitizedText });
 
-        const completion = await this.openai.beta.chat.completions.parse({
+        const completion = await this.openai.chat.completions.parse({
           model: this.modelName,
           messages,
           temperature: 0.2,
@@ -297,12 +324,15 @@ export class ClinicalConversationService {
 
         if (validateStructuredOutput(parsed)) {
           const isEmergency = parsed.urgency === 'Emergency';
+          const emergencyCfg = getEmergencyConfig();
           return {
             summary: parsed.summary,
             possibleConditions: parsed.possibleConditions,
             redFlags: parsed.redFlags,
-            recommendedNextStep: parsed.recommendedNextStep,
+            // Never allow LLM-generated text to supply or override emergency telephone numbers.
+            recommendedNextStep: isEmergency ? emergencyCfg.instruction : parsed.recommendedNextStep,
             urgency: parsed.urgency,
+            assessmentStatus: 'assessed',
             isEmergency,
             disclaimer: STANDARD_DISCLAIMER,
             confidence: null,
@@ -336,9 +366,9 @@ export class ClinicalConversationService {
     persona: string = 'general'
   ): StructuredClinicalAssessment {
     const lower = text.toLowerCase();
-    let conditionName = 'Symptom Consideration for Physician Review';
+    let conditionName: string | null = null;
     let urgency: 'Low' | 'Moderate' | 'High' = 'Low';
-    let desc = 'Non-specific symptom cluster noted. Professional clinical interview advised.';
+    let desc = '';
     let redFlags = [
       'Unexplained worsening over 48 hours',
       'Development of high fever or shortness of breath',
@@ -373,6 +403,30 @@ export class ClinicalConversationService {
       desc = 'Surface dermatological reaction or mild contact hypersensitivity.';
       redFlags = ['Rapid spreading across large body surface', 'Facial swelling or mucosal involvement'];
     }
+
+    // Never assign Low urgency or invent possible conditions for an unrecognized complaint.
+    if (!conditionName) {
+      return {
+        summary: `Automated assessment could not be completed for "${text}" (persona: ${persona}). No clinical urgency classification or possible condition was assigned.`,
+        possibleConditions: [],
+        redFlags: [
+          'Any sudden, severe, or rapidly worsening symptoms require urgent in-person evaluation',
+          'Seek emergency care immediately for chest pain, trouble breathing, stroke signs, or severe bleeding',
+        ],
+        recommendedNextStep:
+          'Automated triage is unavailable for this complaint. Please consult a licensed healthcare professional for proper evaluation.',
+        urgency: 'Unassessed',
+        assessmentStatus: 'unassessed',
+        isEmergency: false,
+        disclaimer: `${STANDARD_DISCLAIMER} [Unassessed: No live AI provider key configured and complaint did not match a deterministic demo pattern].`,
+        confidence: null,
+        model: 'demo-clinical-ruleset-v1',
+        provenance: 'unavailable',
+        generatedAt: new Date().toISOString(),
+        schemaVersion: '1.0',
+      };
+    }
+
     return {
       summary: `[Demo Clinical Workflow] Evaluated chief complaint: "${text}". Primary AI persona: ${persona}.`,
       possibleConditions: [{ name: conditionName, description: desc, urgency }],
@@ -380,6 +434,7 @@ export class ClinicalConversationService {
       recommendedNextStep:
         'Schedule a consultation with a licensed doctor for examination and definitive diagnostic care.',
       urgency,
+      assessmentStatus: 'assessed',
       isEmergency: false,
       disclaimer: `${STANDARD_DISCLAIMER} [Operating in Demo Mode: No live AI provider key configured].`,
       confidence: null,

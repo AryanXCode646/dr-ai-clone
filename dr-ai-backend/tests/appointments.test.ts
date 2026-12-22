@@ -349,4 +349,88 @@ describe('Appointments Engine & Concurrency Suite', () => {
       });
     expect(rebookRes.status).toBe(201);
   });
+
+  it('enforces atomic slot-bucket isolation under concurrent burst, same-patient cross-doctor overlap, and allows back-to-back slots', async () => {
+    const day = futureDate(28);
+
+    // 1. High-concurrency burst: 6 simultaneous overlapping requests (10:00 & 10:15) for doc-1
+    const burstPatients = await Promise.all(
+      Array.from({ length: 6 }, async (_, idx) => {
+        const u = new User({
+          name: `Burst Patient ${idx}`,
+          email: `burst.patient.${idx}.${Date.now()}@example.com`,
+          password: 'Password123!',
+          role: 'patient',
+        });
+        await u.save();
+        return jwt.sign(
+          { userId: String(u._id), email: u.email, role: u.role },
+          config.JWT_SECRET,
+          { algorithm: 'HS256', expiresIn: '1h' }
+        );
+      })
+    );
+
+    const burstResponses = await Promise.all(
+      burstPatients.map((token, idx) =>
+        request(app)
+          .post('/api/appointments')
+          .set('Authorization', `Bearer ${token}`)
+          .send({
+            doctorId: 'doc-1',
+            date: day,
+            time: idx % 2 === 0 ? '10:00 AM' : '10:15 AM',
+            type: 'video',
+            reason: `Burst overlap ${idx}`,
+          })
+      )
+    );
+
+    const burstStatuses = burstResponses.map((r) => r.status).sort();
+    expect(burstStatuses).toEqual([201, 409, 409, 409, 409, 409]);
+
+    const activeForDoc1 = await Appointment.countDocuments({
+      doctorId: 'doc-1',
+      status: { $in: ['scheduled', 'confirmed', 'in_progress'] },
+    });
+    expect(activeForDoc1).toBe(1);
+
+    // 2. Same patient cannot book overlapping slots (2:00 PM & 2:15 PM) across different doctors concurrently
+    const [samePatA, samePatB] = await Promise.all([
+      request(app)
+        .post('/api/appointments')
+        .set('Authorization', `Bearer ${patientToken}`)
+        .send({
+          doctorId: 'doc-2',
+          date: day,
+          time: '2:00 PM',
+          type: 'video',
+          reason: 'Patient overlap doc-2',
+        }),
+      request(app)
+        .post('/api/appointments')
+        .set('Authorization', `Bearer ${patientToken}`)
+        .send({
+          doctorId: 'doc-3',
+          date: day,
+          time: '2:15 PM',
+          type: 'video',
+          reason: 'Patient overlap doc-3',
+        }),
+    ]);
+    expect([samePatA.status, samePatB.status].sort()).toEqual([201, 409]);
+
+    // 3. Back-to-back non-overlapping slots (10:30 AM right after 10:00-10:30 AM) must be allowed
+    const backToBack = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${burstPatients[1]}`)
+      .send({
+        doctorId: 'doc-1',
+        date: day,
+        time: '10:30 AM',
+        type: 'video',
+        reason: 'Back-to-back adjacent slot',
+      });
+    expect(backToBack.status).toBe(201);
+  });
 });

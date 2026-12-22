@@ -19,6 +19,7 @@ export interface AppConfig {
   OPENAI_MODEL: string;
   CORS_ORIGIN: string;
   DEMO_MODE: boolean;
+  EMERGENCY_REGION: string;
   EMAIL_WEBHOOK_URL?: string;
   EMAIL_API_KEY?: string;
   EMAIL_FROM: string;
@@ -41,6 +42,13 @@ export function validateConfig(): AppConfig {
   const OPENAI_API_KEY = process.env.OPENAI_API_KEY || undefined;
   const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o';
   const CORS_ORIGIN = process.env.CORS_ORIGIN || (NODE_ENV === 'production' ? '' : '*');
+  const EMERGENCY_REGION = (process.env.EMERGENCY_REGION || '').trim().toUpperCase();
+  const SUPPORTED_REGIONS = ['IN', 'US', 'GB', 'EU'];
+  if (EMERGENCY_REGION && !SUPPORTED_REGIONS.includes(EMERGENCY_REGION)) {
+    console.warn(
+      `⚠️ [CONFIG WARNING] EMERGENCY_REGION='${EMERGENCY_REGION}' is not in supported registry (${SUPPORTED_REGIONS.join(', ')}). Falling back to generic local-emergency guidance with no telephone number.`
+    );
+  }
   const EMAIL_WEBHOOK_URL = process.env.EMAIL_WEBHOOK_URL || undefined;
   const EMAIL_API_KEY = process.env.EMAIL_API_KEY || undefined;
   const EMAIL_FROM = process.env.EMAIL_FROM || 'no-reply@dr-ai.local';
@@ -84,6 +92,7 @@ export function validateConfig(): AppConfig {
     OPENAI_MODEL,
     CORS_ORIGIN,
     DEMO_MODE,
+    EMERGENCY_REGION,
     EMAIL_WEBHOOK_URL,
     EMAIL_API_KEY,
     EMAIL_FROM,

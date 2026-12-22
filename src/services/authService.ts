@@ -40,11 +40,15 @@ export const authService = {
     return response.data;
   },
 
-  async logout(): Promise<void> {
+  async logout(token?: string | null): Promise<void> {
     try {
-      await apiClient.post('/auth/logout');
+      await apiClient.post(
+        '/auth/logout',
+        {},
+        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
+      );
     } catch {
-      // Ignore network errors on logout
+      // Ignore network errors on logout; client state is still cleared.
     }
   },
 };

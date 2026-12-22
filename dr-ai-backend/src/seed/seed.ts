@@ -115,7 +115,7 @@ export async function seedDatabase() {
   for (const docData of SEED_DOCTORS) {
     await Doctor.findOneAndUpdate({ id: docData.id }, docData, {
       upsert: true,
-      new: true,
+      returnDocument: 'after',
     });
   }
 
@@ -176,6 +176,9 @@ export async function seedDatabase() {
     await demoDoctor.save();
   }
 
+  // Link demoDoctor user account ID to doc-1 profile for immutable RBAC authorization
+  await Doctor.findOneAndUpdate({ id: 'doc-1' }, { $set: { userId: demoDoctor._id } });
+
   // Optional non-production admin seed only when explicitly configured via env
   const demoAdminPassword = process.env.DEMO_ADMIN_PASSWORD;
   if (process.env.SEED_DEMO_ADMIN === 'true' && demoAdminPassword && demoAdminPassword.length >= 12) {
@@ -207,6 +210,7 @@ export async function seedDatabase() {
       patientName: demoPatient.name,
       patientEmail: demoPatient.email,
       doctorId: 'doc-1',
+      doctorAccountId: demoDoctor._id,
       doctorName: 'Dr. Sarah Johnson, MD',
       doctorSpecialty: 'General Physician & Telehealth',
       doctorImage: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=500&auto=format&fit=crop&q=80',
