@@ -26,6 +26,7 @@ import {
 import { BodyMap } from '../components/BodyMap';
 import { BookingModal } from '../components/BookingModal';
 import { Doctor, useAppointments } from '../context/AppointmentContext';
+import { emergencyConfig } from '../config/emergency';
 
 export const Home: React.FC = () => {
   const navigate = useNavigate();
@@ -82,7 +83,7 @@ export const Home: React.FC = () => {
     },
     {
       q: 'What should I do if I am experiencing severe chest pain or stroke symptoms?',
-      a: 'Never delay emergency response. If you have acute chest pain, facial drooping, sudden weakness, or severe breathing difficulties, click our 911 Hotline button or proceed immediately to the nearest Emergency Room.',
+      a: `Never delay emergency response. If you have acute chest pain, facial drooping, sudden weakness, or severe breathing difficulties, ${emergencyConfig.primaryNumber ? `call ${emergencyConfig.primaryNumber}` : 'contact your local emergency services immediately'} or proceed immediately to the nearest Emergency Room.`,
     },
   ];
 
@@ -171,7 +172,7 @@ export const Home: React.FC = () => {
                       theme.palette.mode === 'dark' ? 'rgba(30, 41, 59, 0.7)' : 'rgba(241, 245, 249, 0.9)',
                     border: '1px solid rgba(226, 232, 240, 0.2)',
                     '&:hover': {
-                      backgroundColor: '#10B981',
+                      backgroundColor: '#047857',
                       color: 'white',
                     },
                   }}
@@ -332,7 +333,7 @@ export const Home: React.FC = () => {
                       label={doctor.availability}
                       size="small"
                       sx={{
-                        backgroundColor: doctor.availability === 'Available Now' ? '#10B981' : '#06B6D4',
+                        backgroundColor: doctor.availability === 'Available Now' ? '#047857' : '#0E7490',
                         color: 'white',
                         fontWeight: 'bold',
                         fontSize: '0.7rem',

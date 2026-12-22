@@ -19,9 +19,9 @@ To maintain technical honesty, every feature is explicitly classified below:
 
 | Feature / Domain | Status | Description & Traceable Evidence |
 | :--- | :--- | :--- |
-| **Authentication & Password Security** | **`IMPLEMENTED`** | Bcrypt hashing (10 salt rounds), password hidden from queries (`select: false`), reset tokens stored as SHA-256 with 1-hour TTL, password reset invalidates active tokens. Tested in `dr-ai-backend/tests/auth.test.ts`. |
-| **Role-Based Access Control (RBAC)** | **`IMPLEMENTED`** | Strict server-side JWT verification with algorithm whitelisting (`HS256`). Separate boundaries for `patient`, `doctor`, and `admin`. Patients cannot self-assign doctor roles. Tested in `dr-ai-backend/tests/rbac.test.ts`. |
-| **Appointment Engine & Concurrency** | **`IMPLEMENTED`** | MongoDB-backed appointments with compound unique indexes `(doctorId, date, time)` preventing double-booking (409 Conflict). Validated state machine (`scheduled` → `in_progress` → `completed` / `cancelled`). Tested in `dr-ai-backend/tests/appointments.test.ts`. |
+| **Authentication & Password Security** | **`IMPLEMENTED`** | Bcrypt hashing (12 salt rounds), password hidden from queries (`select: false`), reset tokens stored as SHA-256 with 1-hour TTL, password reset invalidates active JWTs via `tokenVersion` and prevents token replay. Tested in `dr-ai-backend/tests/auth.test.ts`. |
+| **Role-Based Access Control (RBAC)** | **`IMPLEMENTED`** | Strict server-side JWT verification with algorithm whitelisting (`HS256`) and active-user DB checks. Separate boundaries for `patient`, `doctor`, and `admin`. Patients cannot self-assign doctor roles. Tested in `dr-ai-backend/tests/rbac.test.ts`. |
+| **Appointment Engine & Concurrency** | **`IMPLEMENTED`** | MongoDB-backed appointments with partial compound unique index `(doctorId, scheduledStart)` and overlapping time-window checks preventing double-booking (409 Conflict). Rejects invalid/past dates. Validated state machine (`scheduled` → `confirmed` → `in_progress` → `completed` / `cancelled`). Tested in `dr-ai-backend/tests/appointments.test.ts`. |
 | **Clinical AI Safety Layer** | **`IMPLEMENTED`** | Deterministic pre-flight regex check intercepts acute emergencies (chest pain, stroke, dyspnea, suicide) before LLM inference. OpenAI structured JSON differential diagnosis with deterministic fallback when API keys are unconfigured. **Zero fabricated confidence percentages**. Tested in `dr-ai-backend/tests/ai_safety.test.ts`. |
 | **Input Sanitization & Injection Guards** | **`IMPLEMENTED`** | Centralized NoSQL injection mitigation, safe parameter validation, path traversal guards, and PII masking (SSN, payment card). Route-specific rate limiters. Tested in `dr-ai-backend/tests/security.test.ts` and `src/security_suite.test.ts`. |
 | **Telehealth Video Consult** | **`SIMULATED / HYBRID`** | Real browser webcam/microphone capture via `navigator.mediaDevices.getUserMedia` with self-view rendering. Remote participant is explicitly labeled as a demonstration preview. |
@@ -172,8 +172,8 @@ dr-ai-clone/
 ## 🚀 Quick Start & Verification
 
 ### 1. Prerequisites
-- **Node.js**: v18+ (tested up to Node v26)
-- **MongoDB**: Optional for development (runs with automatic offline fallback, or connects to MongoDB on `localhost:27017`)
+- **Node.js**: v20+ (CI runs Node 20)
+- **MongoDB**: Required for persistence-backed endpoints (`/api/auth`, `/api/appointments`, `/api/prescriptions`). When disconnected in development, those endpoints return `503 Service Unavailable`; in production, startup fails if MongoDB is unreachable.
 
 ---
 
@@ -191,8 +191,8 @@ cp dr-ai-backend/.env.example dr-ai-backend/.env
 
 Key environment variables:
 - **Frontend** (`.env`):
-  - `REACT_APP_API_URL`: Backend API base URL (default: `http://localhost:5000/api`)
-  - `REACT_APP_DEMO_MODE`: Enables quick-login evaluator accounts (default: `true`)
+  - `VITE_API_URL`: Backend API base URL (default: `http://localhost:5000/api`)
+  - `VITE_DEMO_MODE`: Enables quick-login evaluator accounts in non-production builds (default: `true`)
 - **Backend** (`dr-ai-backend/.env`):
   - `PORT`: HTTP server port (default: `5000`)
   - `NODE_ENV`: `development` | `production` | `test`
@@ -200,7 +200,7 @@ Key environment variables:
   - `JWT_SECRET`: Signing secret (required in production, min 32 characters)
   - `OPENAI_API_KEY`: Optional OpenAI key; falls back to deterministic triage if omitted
   - `CORS_ORIGIN`: Allowed frontend origin (default: `http://localhost:3000`)
-  - `DEMO_MODE`: Enables demo seed data (default: `true`)
+  - `DEMO_MODE`: Explicit opt-in for non-production demo seed data (defaults to `false`; rejected in `production`)
 
 ---
 
@@ -228,13 +228,13 @@ Verified access points:
 ### 🧪 Automated Tests & AI Safety Evaluation
 
 ```bash
-# Run frontend test suite (30 unit & security tests)
+# Run frontend test suite
 npm test
 
-# Run backend integration & concurrency test suite (69 tests)
+# Run backend integration, RBAC, and security test suite
 npm run test:backend
 
-# Run deterministic AI safety & triage evaluation harness
+# Run synthetic AI safety evaluation harness (not clinical validation)
 npm run evaluate:ai
 
 # Build production artifacts
@@ -244,14 +244,14 @@ npm run build:backend
 
 ---
 
-### 4. Evaluator Demo Credentials
-For frictionless evaluation without registering a new email:
+### 4. Evaluator Demo Credentials (Non-Production `DEMO_MODE=true` Only)
+When `DEMO_MODE=true` in development, the following demo accounts are seeded (disabled in production):
 
 | Role | Email | Password | Permissions |
 | :--- | :--- | :--- | :--- |
-| **Demo Patient** | `patient@example.com` | `PatientPass123` | AI symptom triage, appointment booking, personal vitals |
-| **Demo Doctor** | `doctor@example.com` | `DoctorPass123` | Clinical consult reviews, prescription issuance |
-| **Demo Admin** | `admin@example.com` | `AdminPass123` | System oversight, user list access |
+| **Demo Patient** | `alex.rivera@example.com` | `Password123!` | AI symptom triage, appointment booking, personal vitals |
+| **Demo Doctor** | `dr.johnson@mediai.com` | `Password123!` | Clinical consult reviews, unsigned demo prescription issuance |
+| **Demo Admin** | `admin@dr-ai.local` | *(Requires `SEED_DEMO_ADMIN=true` + `DEMO_ADMIN_PASSWORD`)* | System oversight, user list access |
 
 ---
 
@@ -264,7 +264,7 @@ To maintain strict engineering honesty, the following genuine architectural boun
 3. **Simulated Telehealth Media Mesh**: Video consultations render the user's local camera/mic stream alongside simulated provider demonstration streams. Multi-participant SFU signaling (e.g. LiveKit) is planned for future implementation.
 4. **Demonstration Prescription Records**: Prescriptions generated in this application are stamped `DEMO PRESCRIPTION — NOT DIGITALLY SIGNED` and cannot be dispensed at pharmacies. Integration with Surescripts / DEA EPCS gateways is planned.
 5. **Simulated Hospital Telemetry**: ER wait times, bed availability, and trauma capabilities are simulated demonstration records. The system does not interface with municipal 911 dispatch networks.
-6. **Persistence Fallback**: When MongoDB is not running locally, backend endpoints operate in an ephemeral in-memory fallback mode. Full persistence requires an active MongoDB database.
+6. **Database Persistence Requirement**: Persistence-backed endpoints (`/api/auth`, `/api/appointments`, `/api/prescriptions`) require an active MongoDB connection and return `503 Service Unavailable` when MongoDB is disconnected rather than simulating writes in memory.
 
 ---
 

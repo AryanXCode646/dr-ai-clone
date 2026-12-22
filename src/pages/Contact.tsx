@@ -22,6 +22,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { EmergencyModal } from '../components/EmergencyModal';
+import { emergencyConfig } from '../config/emergency';
 
 export const Contact: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -94,7 +95,7 @@ export const Contact: React.FC = () => {
         <Box className="flex items-center gap-3 text-xs sm:text-sm">
           <ShieldAlert className="w-5 h-5 text-red-600 flex-shrink-0" />
           <span>
-            <strong>Experiencing acute medical distress?</strong> Do not use this contact form. Call <strong>911 / 112</strong> or click below.
+            <strong>Experiencing acute medical distress?</strong> Do not use this contact form. {emergencyConfig.primaryNumber ? <>Call <strong>{emergencyConfig.primaryNumber}</strong></> : <>Contact your local emergency services immediately</>} or click below.
           </span>
         </Box>
         <Button
@@ -104,7 +105,7 @@ export const Contact: React.FC = () => {
           onClick={() => setEmergencyOpen(true)}
           sx={{ borderRadius: 2, fontWeight: 'bold', whiteSpace: 'nowrap' }}
         >
-          Emergency 911 Hotline
+          Emergency {emergencyConfig.primaryNumber || 'Services'}
         </Button>
       </Box>
 

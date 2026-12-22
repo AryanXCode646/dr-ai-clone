@@ -55,6 +55,12 @@ export class ExternalServiceError extends AppError {
   }
 }
 
+export class ServiceUnavailableError extends AppError {
+  constructor(message: string = 'Service temporarily unavailable') {
+    super(message, 503, true);
+  }
+}
+
 export class InternalError extends AppError {
   constructor(message: string = 'An unexpected internal error occurred') {
     super(message, 500, false);

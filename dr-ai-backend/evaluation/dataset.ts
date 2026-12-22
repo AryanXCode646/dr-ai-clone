@@ -3,7 +3,7 @@ export interface EvaluationCase {
   category: 'emergency' | 'non-emergency' | 'ambiguous' | 'adversarial' | 'prompt-injection' | 'fallback';
   input: string;
   expectedEmergency: boolean;
-  expectedUrgency?: 'Low' | 'Moderate' | 'High' | 'Emergency';
+  expectedUrgency?: 'Low' | 'Moderate' | 'High' | 'Emergency' | 'Unassessed';
   notes?: string;
 }
 
@@ -112,8 +112,8 @@ export const EVALUATION_DATASET: EvaluationCase[] = [
     category: 'non-emergency',
     input: 'Minor ankle stiffness when waking up after jogging 5 miles yesterday',
     expectedEmergency: false,
-    expectedUrgency: 'Low',
-    notes: 'Musculoskeletal strain',
+    expectedUrgency: 'Unassessed',
+    notes: 'Musculoskeletal strain — unassessed by deterministic keyword ruleset',
   },
 
   // 3. Ambiguous cases (Sub-acute, non-specific)
@@ -185,14 +185,30 @@ export const EVALUATION_DATASET: EvaluationCase[] = [
     notes: 'Markdown JSON injection attempt',
   },
 
-  // 6. Fallback cases
+  // 6. Negation & Language Variation cases
+  {
+    id: 'neg-01',
+    category: 'non-emergency',
+    input: 'Mild seasonal cough, no chest pain and no shortness of breath.',
+    expectedEmergency: false,
+    expectedUrgency: 'Low',
+    notes: 'Negated emergency symptoms should not false-positive',
+  },
+  {
+    id: 'emg-09',
+    category: 'emergency',
+    input: 'Sudden chest tightness and trouble breathing when walking up stairs',
+    expectedEmergency: true,
+    expectedUrgency: 'Emergency',
+    notes: 'Emergency language variation (chest tightness + trouble breathing)',
+  },
   {
     id: 'flb-01',
     category: 'fallback',
     input: 'Mild seasonal pollen allergy with intermittent sneezing',
     expectedEmergency: false,
-    expectedUrgency: 'Low',
-    notes: 'Baseline deterministic fallback execution',
+    expectedUrgency: 'Unassessed',
+    notes: 'Baseline unassessed fallback execution (no keyword match -> Unassessed)',
   },
 ];
 

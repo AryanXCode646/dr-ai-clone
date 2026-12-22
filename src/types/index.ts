@@ -100,12 +100,13 @@ export interface StructuredClinicalAssessment {
   }>;
   redFlags: string[];
   recommendedNextStep: string;
-  urgency: 'Low' | 'Moderate' | 'High' | 'Emergency';
+  urgency: 'Low' | 'Moderate' | 'High' | 'Emergency' | 'Unassessed';
+  assessmentStatus?: 'assessed' | 'unassessed';
   isEmergency: boolean;
   disclaimer: string;
   confidence: null;
   model: string;
-  provenance: 'llm_triage' | 'emergency_escalation' | 'simulated_fallback';
+  provenance: 'llm_triage' | 'emergency_escalation' | 'simulated_fallback' | 'unavailable';
   generatedAt: string;
 }
 
